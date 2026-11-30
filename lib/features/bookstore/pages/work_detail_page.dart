@@ -1068,6 +1068,7 @@ class _CharacterSectionState extends State<_CharacterSection> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (_) => _CharacterDetailSheet(character: character),
     );
   }
@@ -1199,30 +1200,38 @@ class _CharacterCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    character.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.text1,
+                  SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      character.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
                     ),
                   ),
                   if (character.roleLabel.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      character.roleLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.text3,
+                    SizedBox(
+                      width: double.infinity,
+                      child: Text(
+                        character.roleLabel,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.text3,
+                        ),
                       ),
                     ),
                   ],
@@ -1261,65 +1270,89 @@ class _CharacterDetailSheet extends StatelessWidget {
         ),
       ),
     );
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    // 简介按「|」拆成段落：台账整理的描述本身是「外貌 / 性格 / 动机」等分句，
+    // 整段铺开会糊成一团，这里一句一行并抬高行距。
+    final introSegments = character.intro
+        .split('|')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final introParagraphs =
+        introSegments.isEmpty ? const <String>['暂无人物介绍'] : introSegments;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.8,
       ),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (character.avatarUrl.isEmpty)
-              placeholder
-            else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.network(
-                  character.avatarUrl,
-                  width: 112,
-                  height: 112,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => placeholder,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (character.avatarUrl.isEmpty)
+                  placeholder
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.network(
+                      character.avatarUrl,
+                      width: 112,
+                      height: 112,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => placeholder,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  character.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
                 ),
-              ),
-            const SizedBox(height: 12),
-            Text(
-              character.name,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: AppColors.text1,
-              ),
-            ),
-            if (character.roleLabel.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                character.roleLabel,
-                style: const TextStyle(fontSize: 13, color: AppColors.text3),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.primaryTint,
-                borderRadius: BorderRadius.circular(AppRadius.rSmall),
-              ),
-              child: Text(
-                character.intro.isNotEmpty ? character.intro : '暂无人物介绍',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.text2,
-                  height: 1.6,
+                if (character.roleLabel.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    character.roleLabel,
+                    style: const TextStyle(fontSize: 13, color: AppColors.text3),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(AppRadius.rSmall),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int i = 0; i < introParagraphs.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        Text(
+                          introParagraphs[i],
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.text2,
+                            height: 1.7,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 8),
+              ],
             ),
-            const SizedBox(height: 8),
-          ],
+          ),
         ),
       ),
     );

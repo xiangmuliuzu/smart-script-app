@@ -134,18 +134,119 @@ class WorkCharacterPage extends ConsumerWidget {
     WidgetRef ref,
     WorkCharacter character,
   ) async {
-    final roleController = TextEditingController(text: character.roleType);
-    final introController = TextEditingController(text: character.intro);
-    final saved = await showDialog<bool>(
+    // 用底部弹层而非 AlertDialog：简介动辄两三百字，小弹窗里只能看到几行。
+    // 输入框控制器由 [_EditCharacterSheet] 自己持有并随弹层销毁释放；
+    // 不能在这里等弹层关闭后再手动 dispose——关闭动画期间 TextField 仍会用控制器。
+    final result = await showModalBottomSheet<_CharacterEditResult>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('编辑「${character.name}」'),
-        content: SingleChildScrollView(
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => _EditCharacterSheet(character: character),
+    );
+    if (result == null || !context.mounted) return;
+    try {
+      await ref.read(authorWorkRepositoryProvider).updateCharacter(
+            workId,
+            character.characterId,
+            name: character.name,
+            alias: character.alias,
+            roleType: result.roleType,
+            intro: result.intro,
+          );
+      ref.invalidate(workCharactersProvider(workId));
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+}
+
+/// 人物资料编辑结果。
+class _CharacterEditResult {
+  const _CharacterEditResult({required this.roleType, required this.intro});
+
+  final String roleType;
+  final String intro;
+}
+
+/// 人物资料编辑弹层。
+///
+/// 控制器放在 State 里，由 [dispose] 统一释放，避免弹层关闭动画期间
+/// 控制器被提前销毁触发 `_dependents.isEmpty` 断言红屏。
+class _EditCharacterSheet extends StatefulWidget {
+  const _EditCharacterSheet({required this.character});
+
+  final WorkCharacter character;
+
+  @override
+  State<_EditCharacterSheet> createState() => _EditCharacterSheetState();
+}
+
+class _EditCharacterSheetState extends State<_EditCharacterSheet> {
+  late final TextEditingController _roleController;
+  late final TextEditingController _introController;
+
+  @override
+  void initState() {
+    super.initState();
+    _roleController = TextEditingController(text: widget.character.roleType);
+    _introController = TextEditingController(text: widget.character.intro);
+  }
+
+  @override
+  void dispose() {
+    _roleController.dispose();
+    _introController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.of(context).pop(
+      _CharacterEditResult(
+        roleType: _roleController.text.trim(),
+        intro: _introController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '编辑「${widget.character.name}」',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, size: 20),
+                    color: AppColors.text3,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
               TextField(
-                controller: roleController,
+                controller: _roleController,
                 maxLength: 20,
                 decoration: const InputDecoration(
                   labelText: '身份',
@@ -153,52 +254,41 @@ class WorkCharacterPage extends ConsumerWidget {
                   counterText: '',
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextField(
-                controller: introController,
+                controller: _introController,
                 maxLength: 500,
-                minLines: 3,
-                maxLines: 5,
+                minLines: 7,
+                maxLines: 10,
                 decoration: const InputDecoration(
                   labelText: '人物简介',
                   hintText: '会展示在作品详情的人物介绍里',
                   alignLabelWithHint: true,
                 ),
               ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _submit,
+                      child: const Text('保存'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('保存'),
-          ),
-        ],
       ),
     );
-    if (saved != true || !context.mounted) return;
-    try {
-      await ref.read(authorWorkRepositoryProvider).updateCharacter(
-            workId,
-            character.characterId,
-            name: character.name,
-            alias: character.alias,
-            roleType: roleController.text.trim(),
-            intro: introController.text.trim(),
-          );
-      ref.invalidate(workCharactersProvider(workId));
-    } on ApiException catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    } finally {
-      roleController.dispose();
-      introController.dispose();
-    }
   }
 }
 
