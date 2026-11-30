@@ -1120,23 +1120,35 @@ class _CharacterSectionState extends State<_CharacterSection> {
           ),
           if (characters.length > 1) ...[
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (int i = 0; i < characters.length; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    margin: const EdgeInsets.only(right: 4),
-                    width: i == _index ? 12 : 4,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: i == _index
-                          ? AppColors.primary
-                          : AppColors.divider,
-                      borderRadius: BorderRadius.circular(2),
+            Center(
+              // 人物多时指示点会挤出卡片宽度（每个点至少 4px + 4px 间距），
+              // 超过 8 位改用「第 n / m 位」文本，始终单行且不抖动。
+              child: characters.length <= 8
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < characters.length; i++)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            margin: const EdgeInsets.only(right: 4),
+                            width: i == _index ? 12 : 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: i == _index
+                                  ? AppColors.primary
+                                  : AppColors.divider,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                      ],
+                    )
+                  : Text(
+                      '第 ${_index + 1} / ${characters.length} 位',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.text3,
+                      ),
                     ),
-                  ),
-              ],
             ),
           ],
         ],
@@ -1270,10 +1282,11 @@ class _CharacterDetailSheet extends StatelessWidget {
         ),
       ),
     );
-    // 简介按「|」拆成段落：台账整理的描述本身是「外貌 / 性格 / 动机」等分句，
+    // 简介按「| / ｜」拆成段落：台账整理的描述本身是「外貌 / 性格 / 动机」等分句，
     // 整段铺开会糊成一团，这里一句一行并抬高行距。
+    // AI 台账导出的是全角「｜」（如「外卖员｜沉默寡言｜…」），半角竖线也一并兼容。
     final introSegments = character.intro
-        .split('|')
+        .split(RegExp(r'[|｜]'))
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();

@@ -68,34 +68,19 @@ class WorkCharacterPage extends ConsumerWidget {
   }
 
   /// 手动补充人物：解决非 AI 创作、或台账未收录的配角。
+  ///
+  /// 用底部弹层而非 AlertDialog，与「编辑人物资料」保持同一交互；
+  /// 输入框控制器由 [_AddCharacterSheet] 自己持有并随弹层销毁释放，
+  /// 不能在关闭后再手动 dispose——关闭动画期间 TextField 仍会读取控制器。
   Future<void> _addCharacter(BuildContext context, WidgetRef ref) async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
+    final name = await showModalBottomSheet<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('添加人物'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 50,
-          decoration: const InputDecoration(
-            hintText: '人物姓名',
-            counterText: '',
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('添加'),
-          ),
-        ],
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
+      builder: (_) => const _AddCharacterSheet(),
     );
     if (name == null || name.isEmpty || !context.mounted) return;
     try {
@@ -280,6 +265,105 @@ class _EditCharacterSheetState extends State<_EditCharacterSheet> {
                     child: FilledButton(
                       onPressed: _submit,
                       child: const Text('保存'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 添加人物弹层。
+///
+/// 姓名上限与后端 varchar(50) 一致；姓名为空时「添加」置灰，避免发空请求。
+class _AddCharacterSheet extends StatefulWidget {
+  const _AddCharacterSheet();
+
+  @override
+  State<_AddCharacterSheet> createState() => _AddCharacterSheetState();
+}
+
+class _AddCharacterSheetState extends State<_AddCharacterSheet> {
+  static const int _nameMax = 50;
+
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isEmpty) return;
+    Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '添加人物',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, size: 20),
+                    color: AppColors.text3,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                maxLength: _nameMax,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: '人物姓名',
+                  hintText: '如：林小满',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed:
+                          _controller.text.trim().isEmpty ? null : _submit,
+                      child: const Text('添加'),
                     ),
                   ),
                 ],
@@ -491,7 +575,7 @@ class _CharacterAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: AppColors.primaryTint,
         shape: BoxShape.circle,
       ),
@@ -703,10 +787,21 @@ class _AvatarPickerSheetState extends ConsumerState<_AvatarPickerSheet> {
       return const Center(child: CircularProgressIndicator());
     }
     if (async.hasError) {
+      // 预置库是公开接口，失败多为网络抖动：给一次手动重试，不必退出弹层重进。
       return Center(
-        child: Text(
-          '预置头像加载失败',
-          style: const TextStyle(fontSize: 13, color: AppColors.text3),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              '预置头像加载失败',
+              style: TextStyle(fontSize: 13, color: AppColors.text3),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => ref.invalidate(avatarPresetsProvider),
+              child: const Text('重试'),
+            ),
+          ],
         ),
       );
     }
