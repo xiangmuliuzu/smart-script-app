@@ -111,6 +111,18 @@ class ApiEndpoints {
   /// 作品分镜目录列表：公开返回审核通过分镜；正文按关联章节试读权限裁剪。
   static String contentWorkStoryboards(int workId) =>
       '/content/works/$workId/storyboards';
+
+  /// 作品角色列表（作者侧，需 App Token；角色表为空时后端从 AI 台账惰性导入）。
+  static String contentWorkCharacters(int workId) =>
+      '/content/works/$workId/characters';
+  /// 单个人物改名 / 别名 / 类型（作者侧，PUT）。
+  static String contentWorkCharacter(int workId, int characterId) =>
+      '/content/works/$workId/characters/$characterId';
+  /// 人物头像绑定 / 移除（作者侧，PUT / DELETE；body 传 presetId 或 url）。
+  static String contentWorkCharacterAvatar(int workId, int characterId) =>
+      '/content/works/$workId/characters/$characterId/avatar';
+  /// 预置动漫头像库（公开只读）。
+  static const String contentAvatarPresets = '/content/avatar-presets';
   /// 内容文件上传（需 App Token，multipart 字段 file；type=cover/script，接口 2.9.1）
   static const String contentUpload = '/content/upload';
   /// 作品版本列表 / 新建版本（需 App Token，接口 2.9.7 / 2.9.8）

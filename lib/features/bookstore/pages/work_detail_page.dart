@@ -47,6 +47,8 @@ class WorkDetailPage extends ConsumerWidget {
               _RatingBar(workId: work.workId),
               if (work.summary.isNotEmpty || work.tags.isNotEmpty)
                 _Block(title: '作品简介', content: work.summary, tags: work.tags),
+              if (work.characters.isNotEmpty)
+                _CharacterSection(characters: work.characters),
               _ChapterEntry(work: work),
               _StoryboardEntry(workId: work.workId, title: work.title),
               _InfoBlock(work: work),
@@ -1031,6 +1033,294 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 人物介绍：影视演职员表式的横向角色卡。
+///
+/// 一屏约 2.2 张卡（viewportFraction 0.42），右侧露出下一张提示可滑；
+/// 滑动时卡片逐张吸附并高亮描边，底部指示点跟随；点卡片看人物详情。
+/// 数据只含已设置头像的启用角色，为空时整块不渲染（调用方已判断）。
+class _CharacterSection extends StatefulWidget {
+  const _CharacterSection({required this.characters});
+
+  final List<BookCharacter> characters;
+
+  @override
+  State<_CharacterSection> createState() => _CharacterSectionState();
+}
+
+class _CharacterSectionState extends State<_CharacterSection> {
+  late final PageController _controller =
+      PageController(viewportFraction: 0.42);
+
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _showDetail(BookCharacter character) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CharacterDetailSheet(character: character),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final characters = widget.characters;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                '人物介绍',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${characters.length} 位',
+                style: const TextStyle(fontSize: 12, color: AppColors.text3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 176,
+            child: PageView.builder(
+              controller: _controller,
+              padEnds: false,
+              onPageChanged: (value) => setState(() => _index = value),
+              itemCount: characters.length,
+              itemBuilder: (context, index) => _CharacterCard(
+                character: characters[index],
+                focused: index == _index,
+                onTap: () => _showDetail(characters[index]),
+              ),
+            ),
+          ),
+          if (characters.length > 1) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (int i = 0; i < characters.length; i++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    margin: const EdgeInsets.only(right: 4),
+                    width: i == _index ? 12 : 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i == _index
+                          ? AppColors.primary
+                          : AppColors.divider,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 单个角色卡：头像 / 立绘 + 姓名 + 身份。
+class _CharacterCard extends StatelessWidget {
+  const _CharacterCard({
+    required this.character,
+    required this.focused,
+    required this.onTap,
+  });
+
+  final BookCharacter character;
+  final bool focused;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      color: AppColors.fill,
+      alignment: Alignment.center,
+      child: Text(
+        character.name.isEmpty ? '?' : character.name.substring(0, 1),
+        style: const TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+        ),
+      ),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        decoration: BoxDecoration(
+          color: AppColors.fill,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: focused ? AppColors.primary : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SizedBox(
+                width: double.infinity,
+                child: character.avatarUrl.isEmpty
+                    ? placeholder
+                    : Image.network(
+                        character.avatarUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => placeholder,
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    character.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  if (character.roleLabel.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      character.roleLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.text3,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 人物详情弹层：点角色卡后展示更大的角色形象与身份。
+class _CharacterDetailSheet extends StatelessWidget {
+  const _CharacterDetailSheet({required this.character});
+
+  final BookCharacter character;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      width: 112,
+      height: 112,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.fill,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        character.name.isEmpty ? '?' : character.name.substring(0, 1),
+        style: const TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+        ),
+      ),
+    );
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (character.avatarUrl.isEmpty)
+              placeholder
+            else
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.network(
+                  character.avatarUrl,
+                  width: 112,
+                  height: 112,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => placeholder,
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              character.name,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text1,
+              ),
+            ),
+            if (character.roleLabel.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                character.roleLabel,
+                style: const TextStyle(fontSize: 13, color: AppColors.text3),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(AppRadius.rSmall),
+              ),
+              child: Text(
+                character.intro.isNotEmpty ? character.intro : '暂无人物介绍',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.text2,
+                  height: 1.6,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

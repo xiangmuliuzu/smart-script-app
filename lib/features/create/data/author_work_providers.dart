@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/app_providers.dart';
 import 'author_work_models.dart';
 import 'author_work_repository.dart';
+import 'work_character_models.dart';
 
 /// B 模块「我的作品」写作链路依赖注入（A 套 /users/me/works，复用框架层网络栈）。
 
@@ -31,4 +32,18 @@ final authorWorkDetailProvider =
 final authorReviewRecordsProvider =
     FutureProvider.autoDispose.family<List<ReviewRecordItem>, int>(
   (ref, workId) => ref.watch(authorWorkRepositoryProvider).reviewRecords(workId),
+);
+
+/// 作品角色列表（含未设置头像的人物）。
+///
+/// 首次加载时后端从 AI 台账「主要人物」惰性导入；绑定/移除头像后
+/// 由页面 `ref.invalidate(workCharactersProvider(workId))` 刷新。
+final workCharactersProvider =
+    FutureProvider.autoDispose.family<List<WorkCharacter>, int>(
+  (ref, workId) => ref.watch(authorWorkRepositoryProvider).listCharacters(workId),
+);
+
+/// 预置动漫头像库（全局缓存，选择弹层共用）。
+final avatarPresetsProvider = FutureProvider.autoDispose<List<AvatarPreset>>(
+  (ref) => ref.watch(authorWorkRepositoryProvider).listAvatarPresets(),
 );

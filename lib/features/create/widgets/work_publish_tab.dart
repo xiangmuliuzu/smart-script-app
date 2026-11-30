@@ -177,31 +177,31 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
                       : AppColors.primary.withOpacity(.35)),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(isOnShelf ? '作品已上架到书城' : '审核已通过，等待你上架',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.text1)),
-                        const SizedBox(height: 4),
-                        Text(isOnShelf ? '读者现在可以在书城浏览作品。' : '点击按钮后作品才会对读者展示。',
-                            style: const TextStyle(
-                                fontSize: 12, color: AppColors.text2)),
-                      ]),
-                ),
-                const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _shelfing ? null : _toggleShelf,
-                  child: _shelfing
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(isOnShelf ? '下架作品' : '上架到书城'),
+                Text(isOnShelf ? '作品已上架到书城' : '审核已通过，等待你上架',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1)),
+                const SizedBox(height: 4),
+                Text(isOnShelf ? '读者现在可以在书城浏览作品。' : '点击按钮后作品才会对读者展示。',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.text2)),
+                const SizedBox(height: 12),
+                // 按钮独占一行：主题把 minimumSize 宽度设成了 infinity，
+                // 放进 Row（无界宽度）会触发 infinite width 布局异常，导致整页灰屏。
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _shelfing ? null : _toggleShelf,
+                    child: _shelfing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(isOnShelf ? '下架作品' : '上架到书城'),
+                  ),
                 ),
               ],
             ),

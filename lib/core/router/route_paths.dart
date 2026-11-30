@@ -178,6 +178,9 @@ class RoutePath {
   /// 作品分镜目录（预留入口，仅本人已有分镜成果时从详情页进入）。
   static const String workStoryboards = '/work/storyboards';
 
+  /// 作品角色头像（作者侧，从作品设置页进入）。
+  static const String workCharacters = '/work/characters';
+
   // B 模块漫剧（外部视频）链路（接口 2.8）
   // 详情统一用查询参数：与消息/反馈详情同风格，登录回跳只需还原整串。
   static const String dramaDetail = '/comic/drama'; // 公开：外部视频详情（2.8.15）
@@ -227,6 +230,15 @@ class RoutePath {
   /// 作品分镜目录 URL；[title] 只用于页面标题展示。
   static String workStoryboardsUrl(int workId, {String? title}) => Uri(
         path: workStoryboards,
+        queryParameters: <String, String>{
+          'id': '$workId',
+          if (title != null && title.isNotEmpty) 'title': title,
+        },
+      ).toString();
+
+  /// 作品角色头像 URL；[title] 只用于页面标题展示。
+  static String workCharactersUrl(int workId, {String? title}) => Uri(
+        path: workCharacters,
         queryParameters: <String, String>{
           'id': '$workId',
           if (title != null && title.isNotEmpty) 'title': title,
@@ -457,6 +469,7 @@ class RouteName {
   static const String chapterList = 'chapterList';
   static const String chapterRead = 'chapterRead';
   static const String workStoryboards = 'workStoryboards';
+  static const String workCharacters = 'workCharacters';
   static const String dramaDetail = 'dramaDetail';
   static const String dramaRelatedWork = 'dramaRelatedWork';
   static const String dramaPlay = 'dramaPlay';
@@ -550,6 +563,8 @@ class ProtectedRoutes {
     RoutePath.chapterWrite,
     RoutePath.workVersions,
     RoutePath.workVersionDetail,
+    // 作品角色头像（作者侧编辑页，需登录）
+    RoutePath.workCharacters,
     // B 模块漫剧链路（需登录）：播放/历史/追更/举报；
     // 注意不含 /comic 本身（短剧信息流为公开页），也不含 /comic/drama、/comic/related-work
     // （公开详情与找同款）。/comic 已退出底部导航，只保留路由供深链直达，没有站内入口。

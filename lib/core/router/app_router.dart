@@ -36,6 +36,7 @@ import '../../features/create/create_page.dart';
 import '../../features/create/pages/chapter_write_page.dart';
 import '../../features/create/pages/work_upload_page.dart';
 import '../../features/create/pages/work_version_detail_page.dart';
+import '../../features/create/pages/work_character_page.dart';
 import '../../features/create/pages/work_workspace_page.dart';
 import '../../features/create/pages/work_version_page.dart';
 import '../../features/feedback/pages/feedback_create_page.dart';
@@ -366,6 +367,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final query = state.uri.queryParameters;
           return WorkStoryboardPage(
+            workId: int.tryParse(query['id'] ?? '') ?? 0,
+            title: query['title'],
+          );
+        },
+      ),
+      GoRoute(
+        path: RoutePath.workCharacters,
+        name: RouteName.workCharacters,
+        builder: (context, state) {
+          final query = state.uri.queryParameters;
+          return WorkCharacterPage(
             workId: int.tryParse(query['id'] ?? '') ?? 0,
             title: query['title'],
           );

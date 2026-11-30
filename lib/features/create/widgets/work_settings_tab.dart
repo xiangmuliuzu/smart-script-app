@@ -472,6 +472,43 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                 ),
               ),
               const Divider(height: 1, indent: 16),
+              // 角色头像入口：二级页内即选即存，不占用本页「保存」
+              InkWell(
+                onTap: editable
+                    ? () => context.push(RoutePath.workCharactersUrl(
+                          widget.detail.work.workId,
+                          title: widget.detail.work.title,
+                        ))
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 14),
+                  child: Row(
+                    children: [
+                      const Text('角色头像', style: TextStyle(fontSize: 14)),
+                      const Spacer(),
+                      Builder(builder: (context) {
+                        final list = ref
+                            .watch(workCharactersProvider(
+                                widget.detail.work.workId))
+                            .valueOrNull;
+                        final total = list?.length ?? 0;
+                        final done =
+                            list?.where((c) => c.hasAvatar).length ?? 0;
+                        return Text(
+                          list == null ? '去设置' : '已设置 $done/$total 个',
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.text3),
+                        );
+                      }),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right,
+                          size: 18, color: AppColors.text3),
+                    ],
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 16),
               // 定价行
               Padding(
                 padding:

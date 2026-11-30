@@ -2,6 +2,7 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import 'author_work_models.dart';
+import 'work_character_models.dart';
 
 /// B 模块「我的作品」写作链路数据层。
 ///
@@ -162,6 +163,100 @@ class AuthorWorkRepository {
       parser: _listParser,
     );
     return _mapItems(data, ReviewRecordItem.fromJson);
+  }
+
+  /// 作品角色列表（B 套 GET /content/works/{workId}/characters）。
+  ///
+  /// 首次调用时后端会从 AI 台账「主要人物」惰性导入，返回的列表即当前角色表。
+  Future<List<WorkCharacter>> listCharacters(int workId) async {
+    final data = await _api.get<List<dynamic>>(
+      ApiEndpoints.contentWorkCharacters(workId),
+      parser: _listParser,
+    );
+    return _mapItems(data, WorkCharacter.fromJson);
+  }
+
+  /// 手动新增人物（台账未收录的角色）。
+  Future<WorkCharacter> addCharacter(int workId, {required String name}) async {
+    final data = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkCharacters(workId),
+      data: {'name': name},
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('新增人物失败');
+    return WorkCharacter.fromJson(data);
+  }
+
+  /// 修改人物资料（姓名 / 别名 / 身份 / 简介）。
+  Future<WorkCharacter> updateCharacter(
+    int workId,
+    int characterId, {
+    required String name,
+    String alias = '',
+    String roleType = '',
+    String intro = '',
+  }) async {
+    final data = await _api.put<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkCharacter(workId, characterId),
+      data: {
+        'name': name,
+        'alias': alias,
+        'roleType': roleType,
+        'intro': intro,
+      },
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('保存人物资料失败');
+    return WorkCharacter.fromJson(data);
+  }
+
+  /// 绑定预置头像。
+  Future<WorkCharacter> bindPresetAvatar(
+    int workId,
+    int characterId,
+    int presetId,
+  ) async {
+    final data = await _api.put<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkCharacterAvatar(workId, characterId),
+      data: {'presetId': presetId},
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('头像设置失败');
+    return WorkCharacter.fromJson(data);
+  }
+
+  /// 绑定作者上传的头像（url 来自 contentUpload）。
+  Future<WorkCharacter> bindUploadAvatar(
+    int workId,
+    int characterId,
+    String url,
+  ) async {
+    final data = await _api.put<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkCharacterAvatar(workId, characterId),
+      data: {'url': url},
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('头像设置失败');
+    return WorkCharacter.fromJson(data);
+  }
+
+  /// 移除人物头像。
+  Future<WorkCharacter> clearAvatar(int workId, int characterId) async {
+    final data = await _api.delete<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkCharacterAvatar(workId, characterId),
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('移除头像失败');
+    return WorkCharacter.fromJson(data);
+  }
+
+  /// 预置动漫头像库（公开只读）。
+  Future<List<AvatarPreset>> listAvatarPresets() async {
+    final data = await _api.get<List<dynamic>>(
+      ApiEndpoints.contentAvatarPresets,
+      parser: _listParser,
+    );
+    return _mapItems(data, AvatarPreset.fromJson);
   }
 
   static List<dynamic> _listParser(dynamic raw) =>
