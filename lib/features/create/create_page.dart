@@ -16,7 +16,7 @@ import 'widgets/create_start_sheet.dart';
 /// 创作入口（底部导航「创作」tab）。
 ///
 /// 采用写作 App 书架范式：状态筛选 Tab + **三列网格**作品卡（封面 + 标题 + 状态），
-/// 三列使同屏作品数更多，封面保持近方形比例，作品多时上下滑动浏览。
+/// 三列使同屏作品数更多，封面按海报 3:4 原比例展示，作品多时上下滑动浏览。
 /// 右上角「新建」进入创建表单；点卡片进入作品工作台（章节 / 设置 / 发布）。
 ///
 /// 数据走 A 套 /users/me/works（写作链路），状态由服务端按最新审核记录派生。
@@ -144,26 +144,34 @@ class _CreatePageState extends ConsumerState<CreatePage> {
     }
     return RefreshIndicator(
       onRefresh: () async => ref.invalidate(myWorksProvider(_status)),
-      child: GridView.builder(
-        padding: const EdgeInsets.all(12),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: _columns,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 10,
-          // 竖向卡片：封面占大头，下方留出标题行 + 状态行。
-          childAspectRatio: 0.65,
-        ),
-        itemCount: works.length,
-        itemBuilder: (context, index) {
-          final work = works[index];
-          return _WorkCard(
-            work: work,
-            onTap: () => context.push(
-              RoutePath.workWorkspaceUrl(
-                workId: work.workId,
-                title: work.title,
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 列宽由可用宽度均分：去掉网格左右内边距（12*2）与列间距（8*(列数-1)）。
+          final itemWidth =
+              (constraints.maxWidth - 24 - 8 * (_columns - 1)) / _columns;
+          // 封面按海报原始比例（3:4）定高，避免 BoxFit.cover 裁掉海报上下内容。
+          final itemHeight = itemWidth / _kCoverAspect + _kCardTextHeight;
+          return GridView.builder(
+            padding: const EdgeInsets.all(12),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: _columns,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 10,
+              mainAxisExtent: itemHeight,
             ),
+            itemCount: works.length,
+            itemBuilder: (context, index) {
+              final work = works[index];
+              return _WorkCard(
+                work: work,
+                onTap: () => context.push(
+                  RoutePath.workWorkspaceUrl(
+                    workId: work.workId,
+                    title: work.title,
+                  ),
+                ),
+              );
+            },
           );
         },
       ),
@@ -223,6 +231,9 @@ class _FilterBar extends StatelessWidget {
 
 /// 封面下方文字区预留高度（标题行 + 状态行 + 内边距）。
 const double _kCardTextHeight = 56;
+
+/// 封面宽高比：与上传海报的 3:4 原图一致，避免 BoxFit.cover 裁掉上下内容。
+const double _kCoverAspect = 3 / 4;
 
 /// 网格作品卡：封面上，标题与「状态角标」在下。
 class _WorkCard extends StatelessWidget {
