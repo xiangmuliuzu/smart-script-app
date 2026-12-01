@@ -45,9 +45,12 @@ class WorkDetailPage extends ConsumerWidget {
             children: [
               _Header(work: work),
               _RatingBar(workId: work.workId),
-              _ChapterEntry(work: work),
               if (work.summary.isNotEmpty || work.tags.isNotEmpty)
                 _Block(title: '作品简介', content: work.summary, tags: work.tags),
+              if (work.characters.isNotEmpty)
+                _CharacterSection(characters: work.characters),
+              _ChapterEntry(work: work),
+              _StoryboardEntry(workId: work.workId, title: work.title),
               _InfoBlock(work: work),
             ],
           ),
@@ -493,6 +496,63 @@ class _ChapterEntry extends StatelessWidget {
   }
 }
 
+/// 分镜目录入口。
+///
+/// 分镜与章节目录是同一级内容，无论当前作品是否已有章节或分镜成果，
+/// 作品详情都要展示入口。数据为空时由目录页展示空状态，不能通过隐藏入口
+/// 让用户误以为作品没有分镜能力。
+class _StoryboardEntry extends ConsumerWidget {
+  const _StoryboardEntry({required this.workId, required this.title});
+
+  final int workId;
+  final String title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(workStoryboardSummaryProvider(workId)).valueOrNull ?? 0;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.r),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: InkWell(
+        onTap: () => context.push(
+          RoutePath.workStoryboardsUrl(workId, title: title),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              const Icon(Icons.movie_filter_outlined, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              const Text(
+                '分镜目录',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  count > 0 ? '$count 个分镜' : '查看分镜目录',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 20, color: AppColors.text3),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 作品详情底部固定栏（开启/继续试读 / 发起询盘）。
 ///
 /// 固定在页面底部，始终可见。试读与询盘对所有书城作品开放：
@@ -919,6 +979,14 @@ class _InfoBlock extends StatelessWidget {
           // 作者已上移到头部作者行（可点击进个人主页），信息区不再重复。
           _InfoRow(label: '字数', value: '${work.wordCount}'),
           _InfoRow(label: '集数', value: '${work.episodeCount}'),
+          // 版权登记状态：registered/unregistered 由后端按版权证书与申请推导；
+          // 状态未知（老数据未下发该字段）时不显示这一行，避免误报「未登记」。
+          if (work.copyrightRegistrationLabel != null)
+            _InfoRow(
+              label: '版权登记状态',
+              value: work.copyrightRegistrationLabel!,
+              valueColor: work.hasCopyright ? AppColors.primary : AppColors.text3,
+            ),
           _InfoRow(
             label: '试读',
             value: work.previewEnabled
@@ -936,10 +1004,13 @@ class _InfoBlock extends StatelessWidget {
 
 /// 「标签 - 值」信息行（信息区通用）。
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+  const _InfoRow({required this.label, required this.value, this.valueColor});
 
   final String label;
   final String value;
+
+  /// 值文字颜色；为空时使用正文色。用于版权等需要强调的状态。
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -955,10 +1026,347 @@ class _InfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               value.isEmpty ? '—' : value,
-              style: const TextStyle(fontSize: 13, color: AppColors.text1),
+              style: TextStyle(
+                fontSize: 13,
+                color: valueColor ?? AppColors.text1,
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 人物介绍：影视演职员表式的横向角色卡。
+///
+/// 一屏约 2.2 张卡（viewportFraction 0.42），右侧露出下一张提示可滑；
+/// 滑动时卡片逐张吸附并高亮描边，底部指示点跟随；点卡片看人物详情。
+/// 数据只含已设置头像的启用角色，为空时整块不渲染（调用方已判断）。
+class _CharacterSection extends StatefulWidget {
+  const _CharacterSection({required this.characters});
+
+  final List<BookCharacter> characters;
+
+  @override
+  State<_CharacterSection> createState() => _CharacterSectionState();
+}
+
+class _CharacterSectionState extends State<_CharacterSection> {
+  late final PageController _controller =
+      PageController(viewportFraction: 0.42);
+
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _showDetail(BookCharacter character) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _CharacterDetailSheet(character: character),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final characters = widget.characters;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text(
+                '人物介绍',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${characters.length} 位',
+                style: const TextStyle(fontSize: 12, color: AppColors.text3),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 176,
+            child: PageView.builder(
+              controller: _controller,
+              padEnds: false,
+              onPageChanged: (value) => setState(() => _index = value),
+              itemCount: characters.length,
+              itemBuilder: (context, index) => _CharacterCard(
+                character: characters[index],
+                focused: index == _index,
+                onTap: () => _showDetail(characters[index]),
+              ),
+            ),
+          ),
+          if (characters.length > 1) ...[
+            const SizedBox(height: 8),
+            Center(
+              // 人物多时指示点会挤出卡片宽度（每个点至少 4px + 4px 间距），
+              // 超过 8 位改用「第 n / m 位」文本，始终单行且不抖动。
+              child: characters.length <= 8
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < characters.length; i++)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            margin: const EdgeInsets.only(right: 4),
+                            width: i == _index ? 12 : 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: i == _index
+                                  ? AppColors.primary
+                                  : AppColors.divider,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                      ],
+                    )
+                  : Text(
+                      '第 ${_index + 1} / ${characters.length} 位',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.text3,
+                      ),
+                    ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 单个角色卡：头像 / 立绘 + 姓名 + 身份。
+class _CharacterCard extends StatelessWidget {
+  const _CharacterCard({
+    required this.character,
+    required this.focused,
+    required this.onTap,
+  });
+
+  final BookCharacter character;
+  final bool focused;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      color: AppColors.fill,
+      alignment: Alignment.center,
+      child: Text(
+        character.name.isEmpty ? '?' : character.name.substring(0, 1),
+        style: const TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+        ),
+      ),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        decoration: BoxDecoration(
+          color: AppColors.fill,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: focused ? AppColors.primary : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SizedBox(
+                width: double.infinity,
+                child: character.avatarUrl.isEmpty
+                    ? placeholder
+                    : Image.network(
+                        character.avatarUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => placeholder,
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      character.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                  ),
+                  if (character.roleLabel.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Text(
+                        character.roleLabel,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.text3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 人物详情弹层：点角色卡后展示更大的角色形象与身份。
+class _CharacterDetailSheet extends StatelessWidget {
+  const _CharacterDetailSheet({required this.character});
+
+  final BookCharacter character;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      width: 112,
+      height: 112,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.fill,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        character.name.isEmpty ? '?' : character.name.substring(0, 1),
+        style: const TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+        ),
+      ),
+    );
+    // 简介按「| / ｜」拆成段落：台账整理的描述本身是「外貌 / 性格 / 动机」等分句，
+    // 整段铺开会糊成一团，这里一句一行并抬高行距。
+    // AI 台账导出的是全角「｜」（如「外卖员｜沉默寡言｜…」），半角竖线也一并兼容。
+    final introSegments = character.intro
+        .split(RegExp(r'[|｜]'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final introParagraphs =
+        introSegments.isEmpty ? const <String>['暂无人物介绍'] : introSegments;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.8,
+      ),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (character.avatarUrl.isEmpty)
+                  placeholder
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.network(
+                      character.avatarUrl,
+                      width: 112,
+                      height: 112,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => placeholder,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Text(
+                  character.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                if (character.roleLabel.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    character.roleLabel,
+                    style: const TextStyle(fontSize: 13, color: AppColors.text3),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(AppRadius.rSmall),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int i = 0; i < introParagraphs.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        Text(
+                          introParagraphs[i],
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.text2,
+                            height: 1.7,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

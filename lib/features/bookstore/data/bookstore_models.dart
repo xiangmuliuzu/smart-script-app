@@ -52,6 +52,53 @@ List<T> _navList<T>(dynamic value, T Function(Map<String, dynamic>) parser) {
       .toList();
 }
 
+/// 作品人物（读者侧人物介绍，仅作品详情下发）。
+///
+/// 后端只下发已设置头像的启用角色，故 [avatarUrl] 正常非空；
+/// 空值时页面回退到姓名首字占位。
+class BookCharacter {
+  const BookCharacter({
+    required this.characterId,
+    this.name = '',
+    this.alias = '',
+    this.roleType = '',
+    this.intro = '',
+    this.avatarUrl = '',
+  });
+
+  final int characterId;
+  final String name;
+  final String alias;
+
+  /// 主角 / 配角 / 反派，可空。
+  final String roleType;
+
+  /// 人物简介（作者在设置页填写，或台账「姓名：」后的描述）。
+  final String intro;
+  final String avatarUrl;
+
+  /// 卡片副标题：优先角色类型，其次别名。
+  String get roleLabel => roleType.isNotEmpty ? roleType : alias;
+
+  factory BookCharacter.fromJson(Map<String, dynamic> json) => BookCharacter(
+        characterId: _int(json['characterId']),
+        name: _text(json['name']),
+        alias: _text(json['alias']),
+        roleType: _text(json['roleType']),
+        intro: _text(json['intro']),
+        avatarUrl: AppConfig.resolveAssetUrl(_text(json['avatarUrl'])),
+      );
+}
+
+/// 作品人物列表解析：非数组或元素非对象时按空集合处理。
+List<BookCharacter> _characters(dynamic value) {
+  if (value is! List) return const <BookCharacter>[];
+  return value
+      .whereType<Map>()
+      .map((e) => BookCharacter.fromJson(Map<String, dynamic>.from(e)))
+      .toList();
+}
+
 /// 书城作品（列表与详情共用）。
 class BookItem {
   const BookItem({
@@ -62,10 +109,12 @@ class BookItem {
     this.authorId = 0,
     this.authorAvatar = '',
     this.tags = const <TagItem>[],
+    this.characters = const <BookCharacter>[],
     this.workType = '',
     this.uploadType = '',
     this.lengthType = '',
     this.summary = '',
+    this.copyrightRegistrationStatus,
     this.price = 0,
     this.tradeEnabled = false,
     this.wordCount = 0,
@@ -81,6 +130,7 @@ class BookItem {
     this.saleCount = 0,
     this.rating = 0,
     this.createTime,
+    this.copyrightCertNo = '',
     this.lastReadChapterId,
     this.lastReadChapterNo,
     this.lastReadAt,
@@ -99,10 +149,20 @@ class BookItem {
 
   /// 作品标签（sys_work_tag 关联 sys_tag，仅启用标签）。
   final List<TagItem> tags;
+
+  /// 人物介绍（仅详情下发；只含已设置头像的角色）。
+  final List<BookCharacter> characters;
   final String workType;
   final String uploadType;
   final String lengthType;
   final String summary;
+  final String? copyrightRegistrationStatus;
+
+  String? get copyrightRegistrationLabel => switch (copyrightRegistrationStatus) {
+        'registered' => '已登记',
+        'unregistered' => '未登记',
+        _ => null,
+      };
   final double price;
   final bool tradeEnabled;
   final int wordCount;
@@ -122,6 +182,13 @@ class BookItem {
   final int saleCount;
   final double rating;
   final String? createTime;
+
+  /// 已签发的版权证书编号；非空即表示该作品已登记版权。
+  /// 仅作品详情接口下发，列表场景为空。
+  final String copyrightCertNo;
+
+  /// 是否已登记版权（以已签发的版权证书为准）。
+  bool get hasCopyright => copyrightCertNo.isNotEmpty;
 
   /// 最近阅读章节ID（书架列表专属，接口 2.7.12；未读或非书架场景为 null）。
   final int? lastReadChapterId;
@@ -151,10 +218,12 @@ class BookItem {
         authorId: _int(json['authorId']),
         authorAvatar: _text(json['authorAvatar']),
         tags: _tags(json['tags']),
+        characters: _characters(json['characters']),
         workType: _text(json['workType']),
         uploadType: _text(json['uploadType']),
         lengthType: _text(json['lengthType']),
         summary: _text(json['summary']),
+        copyrightRegistrationStatus: json['copyrightRegistrationStatus'] as String?,
         price: _decimal(json['price']),
         tradeEnabled: _flag(json['tradeEnabled']),
         wordCount: _int(json['wordCount']),
@@ -170,6 +239,7 @@ class BookItem {
         saleCount: _int(json['saleCount']),
         rating: _decimal(json['rating']),
         createTime: json['createTime'] as String?,
+        copyrightCertNo: _text(json['copyrightCertNo']),
         lastReadChapterId: _intOrNull(json['lastReadChapterId']),
         lastReadChapterNo: _intOrNull(json['lastReadChapterNo']),
         lastReadAt: json['lastReadAt'] as String?,
