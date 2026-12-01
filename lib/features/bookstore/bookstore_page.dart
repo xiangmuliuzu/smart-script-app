@@ -79,7 +79,7 @@ class BookstorePage extends ConsumerWidget {
           target: RoutePath.sourcingAgent,
         ),
         child: Image.asset(
-          'assets/images/sourcing_agent_bubble.png',
+          'assets/images/sourcing_agent_cloud.png',
           width: 52,
           height: 52,
           cacheWidth: 192,
