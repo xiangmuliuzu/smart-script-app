@@ -40,17 +40,20 @@ class AiCreateDraft {
     this.title = '',
     this.idea = '',
     this.genre = '',
+    this.episodes = 12,
   });
 
   final String title;
   final String idea;
   final String genre;
+  final int episodes;
 }
 
 class _AiCreatePageState extends ConsumerState<AiCreatePage> {
   final _titleCtrl = TextEditingController();
   final _ideaCtrl = TextEditingController();
   final _requirementCtrl = TextEditingController();
+  final _episodeCtrl = TextEditingController(text: '12');
 
   final Set<String> _genres = <String>{};
   String? _model;
@@ -78,6 +81,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     if (draft == null) return;
     _titleCtrl.text = draft.title;
     _ideaCtrl.text = draft.idea;
+    _episodeCtrl.text = '${draft.episodes}';
     if (draft.genre.isNotEmpty) _genres.add(draft.genre);
   }
 
@@ -86,6 +90,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     _titleCtrl.dispose();
     _ideaCtrl.dispose();
     _requirementCtrl.dispose();
+    _episodeCtrl.dispose();
     super.dispose();
   }
 
@@ -100,6 +105,10 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     }
     if (idea.length > BlueprintSetupForm.ideaMaxLength) {
       return '故事灵感最多 ${BlueprintSetupForm.ideaMaxLength} 字';
+    }
+    final episodes = int.tryParse(_episodeCtrl.text.trim());
+    if (episodes == null || episodes < 1 || episodes > 50) {
+      return '计划集数请填写 1–50 的整数';
     }
     if (_requirementCtrl.text.trim().length >
         BlueprintSetupForm.requirementMaxLength) {
@@ -134,6 +143,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
             title: _titleCtrl.text.trim(),
             inspiration: _ideaCtrl.text.trim(),
             genre: _genreText,
+            episodes: int.parse(_episodeCtrl.text.trim()),
             prompt: _requirementCtrl.text,
             skillId: _skillId,
             model: _model,
@@ -287,6 +297,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
               titleController: _titleCtrl,
               ideaController: _ideaCtrl,
               requirementController: _requirementCtrl,
+              episodeController: _episodeCtrl,
               selectedGenres: _genres,
               onGenresChanged: (next) => setState(() {
                 _genres

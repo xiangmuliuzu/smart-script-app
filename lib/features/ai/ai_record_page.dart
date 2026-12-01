@@ -275,6 +275,7 @@ class _AiRecordPageState extends ConsumerState<AiRecordPage> {
         title: setup.title,
         idea: setup.idea,
         genre: setup.genre,
+        episodes: setup.episodes,
       ),
     );
   }

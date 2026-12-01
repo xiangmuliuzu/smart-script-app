@@ -24,13 +24,15 @@ import 'blueprint_sections.dart';
 ///
 /// 两种模式：
 ///   - [workId] > 0：已有作品，从工作台 / 章节页进入查看和修改资料；
-///   - [sessionId] > 0：AI 刚生成的待确认会话，底部主按钮为「确认，开始创作」。
+///   - [sessionId] > 0：AI 刚生成的待确认会话，底部主按钮为「确认资料，AI 生成 N 集」，
+///     次按钮为「只确认资料，逐集创作」。
 ///
 /// 区块严格对齐原型：封面卡 → 故事核心 → 世界与规则 → 主要人物 → 人物关系 → 关键物品。
 /// 编辑真实落库：
 ///   - 故事核心 / 世界与规则 / 人物 / 物品 → 台账（`PUT /content/works/{workId}/ledger`）；
 ///   - 简介 / 封面 → 作品基本信息（`PUT /users/me/works/{workId}`）；
-///   - 人物 / 关系 / 物品的重新整理 → 后端 `blueprint/regenerate`（需已确认资料会话）。
+///   - 各段 AI 重新整理 → 后端 `blueprint/regenerate`，draft 会话只刷新本地资料，
+///     已确认作品同时同步台账。
 class BlueprintPage extends ConsumerStatefulWidget {
   const BlueprintPage({
     super.key,
@@ -38,6 +40,7 @@ class BlueprintPage extends ConsumerStatefulWidget {
     this.sessionId = 0,
     this.workTitle = '',
     this.isConfirmation = false,
+    this.fromWorkspace = false,
   });
 
   final int workId;
@@ -46,6 +49,9 @@ class BlueprintPage extends ConsumerStatefulWidget {
 
   /// AI 刚生成的资料，进入即展示，底部主按钮为确认。
   final bool isConfirmation;
+
+  /// 是否从作品工作台进入：是则「完成」直接返回工作台，避免重复打开。
+  final bool fromWorkspace;
 
   @override
   ConsumerState<BlueprintPage> createState() => _BlueprintPageState();
@@ -62,20 +68,48 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
   String _error = '';
   String _busySection = '';
   bool _confirming = false;
+  /// 是否已经把用户送出资料页：确认成功后自动跳工作台，避免点击「完成」重复跳转。
+  bool _leftToWorkspace = false;
+  String _confirmStep = '正在创建作品…';
+  late final TextEditingController _batchCtrl =
+      TextEditingController(text: '12');
 
-  bool get _isConfirmation => widget.isConfirmation || _createdWorkId == 0 && widget.workId == 0;
+  bool get _isConfirmation =>
+      widget.isConfirmation || _createdWorkId == 0 && widget.workId == 0;
 
   /// 作品 ID：待确认页确认后拿到；资料页直接用入参。
   int get _workId => _createdWorkId > 0 ? _createdWorkId : widget.workId;
 
-  /// 已确认资料才允许走 AI 重新整理（后端只接受已确认会话的重生成）。
-  bool get _canRegenerate => _blueprint?.isConfirmed == true && _sessionId > 0;
+  /// 有可用的 AI 起稿会话即可重新整理：资料确认前的 draft 会话支持单项重生成，
+  /// 已确认作品则走同一接口并同步台账。
+  bool get _canRegenerate => _sessionId > 0;
 
   @override
   void initState() {
     super.initState();
     _sessionId = widget.sessionId;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _batchCtrl.dispose();
+    super.dispose();
+  }
+
+  /// 资料确认页的「一次生成」默认取作品资料里的计划集数。
+  void _syncBatchEpisodes(StoryBlueprint blueprint) {
+    final episodes = blueprint.planEpisodes >= 1 && blueprint.planEpisodes <= 50
+        ? blueprint.planEpisodes
+        : 12;
+    final text = '$episodes';
+    if (_batchCtrl.text != text) _batchCtrl.text = text;
+  }
+
+  int? get _batchEpisodes {
+    final value = int.tryParse(_batchCtrl.text.trim());
+    if (value == null || value < 1 || value > 50) return null;
+    return value;
   }
 
   Future<void> _load() async {
@@ -85,8 +119,9 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     });
     try {
       if (widget.sessionId > 0) {
-        final session =
-            await ref.read(blueprintRepositoryProvider).session(widget.sessionId);
+        final session = await ref
+            .read(blueprintRepositoryProvider)
+            .session(widget.sessionId);
         if (!mounted) return;
         setState(() {
           _blueprint = session.blueprint;
@@ -95,10 +130,12 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
           _sessionTitle = session.title;
           _loading = false;
         });
+        _syncBatchEpisodes(session.blueprint);
         return;
       }
       final repo = ref.read(blueprintRepositoryProvider);
-      final latest = await ref.read(workBlueprintProvider(widget.workId).future);
+      final latest =
+          await ref.read(workBlueprintProvider(widget.workId).future);
       final meta = await ref
           .read(workChapterMetaProvider(widget.workId).future)
           .catchError((_) => ChapterMetaTable.empty);
@@ -108,6 +145,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
         _chapterMeta = meta;
         _loading = false;
       });
+      _syncBatchEpisodes(latest);
       // 会话编号：只有已确认的资料会话才能走 AI 重新整理；读取失败不影响展示。
       unawaited(repo.workSession(widget.workId).then((session) {
         if (!mounted || session == null) return;
@@ -123,7 +161,8 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
   }
 
   /// 保存结构化资料（转换为台账后整份写入，与 PC 创作者端共用一份数据）。
-  Future<bool> _persist(StoryBlueprint next, {required String successText}) async {
+  Future<bool> _persist(StoryBlueprint next,
+      {required String successText}) async {
     if (_workId <= 0) {
       showAppToast(context, '请先确认资料创建作品后再修改');
       return false;
@@ -207,8 +246,9 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     if (action == 'edit' && mounted) await _editItem(key);
   }
 
-  /// 重新整理资料（单项 / 全部）。需要已确认会话（后端拒绝未确认会话的重生成）。
-  Future<void> _regenerate(String section, {String? key, String? instruction}) async {
+  /// 重新整理资料（单项 / 全部）。仅要求存在 AI 起稿会话，draft 阶段也可整理。
+  Future<void> _regenerate(String section,
+      {String? key, String? instruction}) async {
     if (_busySection.isNotEmpty || _saving) return;
     if (!_canRegenerate) {
       showAppToast(context, '当前作品没有可用于整理的 AI 起稿会话，请直接在资料上编辑');
@@ -236,10 +276,18 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
             instruction: instruction,
           );
       if (!mounted) return;
-      await _persist(
-        result.blueprint.copyWith(status: 'confirmed'),
-        successText: 'AI 已重新整理$label',
-      );
+      if (_workId > 0) {
+        await _persist(
+          result.blueprint.copyWith(status: 'confirmed'),
+          successText: 'AI 已重新整理$label',
+        );
+      } else {
+        setState(() {
+          _blueprint = result.blueprint.copyWith(status: 'draft');
+          _sessionId = result.sessionId;
+        });
+        showAppToast(context, 'AI 已重新整理$label');
+      }
       ref.invalidate(welfareAssetProvider);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -255,36 +303,29 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     }
   }
 
+  /// 每个资料分区给一条对得上的示例，避免人物、物品都套用同一条关系示例。
+  String _regenerateHint(String section) => switch (section) {
+        'storyCore' => '例如：把主线冲突提前到开篇，结尾留一个反转。',
+        'world' => '例如：补一条规则，比如“只有直播中的声音能被听见”。',
+        'characters' => '例如：新增一个人物，或调整已有人物的方向（身份、动机、立场）。',
+        'items' => '例如：创建一个新道具，或让关键物品和主线绑定，写清来源、用途和持有人。',
+        'relations' => '例如：如果人物关系和你设想的不一样，就把你想要的关系直接告诉 AI。',
+        _ => '例如：冲突再提前一点，人物关系更紧张。',
+      };
+
   /// 单项重新整理时先收集作者意见。
+  ///
+  /// 输入框控制器由弹窗自身的 State 持有并释放：弹窗退场动画期间 TextField 仍然挂载，
+  /// 若在 showDialog 返回后立刻 dispose，键盘收起触发的重建会再次监听已释放的控制器并崩溃。
   Future<void> _askRegenerateInstruction(String section, {String? key}) async {
-    final controller = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final instruction = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('让 AI 重新整理'),
-        content: TextField(
-          controller: controller,
-          maxLines: 3,
-          maxLength: 200,
-          decoration: const InputDecoration(
-            hintText: '例如：冲突再提前一点，人物关系更紧张。',
-            counterText: '',
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('开始整理')),
-        ],
+      builder: (_) => _RegenerateInstructionDialog(
+        hintText: _regenerateHint(section),
       ),
     );
-    final instruction = controller.text.trim();
-    controller.dispose();
-    if (confirmed != true || !mounted) return;
-    await _regenerate(section, key: key, instruction: instruction);
+    if (instruction == null || !mounted) return;
+    await _regenerate(section, key: key, instruction: instruction.trim());
   }
 
   Future<void> _editCoverSummary() async {
@@ -335,7 +376,9 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
             bytes: picked.bytes,
             filename: picked.filename,
           );
-      await ref.read(blueprintRepositoryProvider).updateWorkBase(_workId, cover: url);
+      await ref
+          .read(blueprintRepositoryProvider)
+          .updateWorkBase(_workId, cover: url);
       ref.invalidate(authorWorkDetailProvider(_workId));
       ref.invalidate(myWorksProvider);
       if (mounted) showAppToast(context, '封面已更新');
@@ -350,8 +393,11 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     }
   }
 
-  /// 确认资料：创建作品 → 刷新作品列表 → 替换进入作品工作台。
-  Future<void> _confirm() async {
+  /// 确认资料：创建作品；[episodes] > 0 时再提交一键生成任务。
+  ///
+  /// 创建成功但批量任务提交失败时不把用户卡在资料页：提示后仍进入工作台，
+  /// 可在工作台重新发起或逐集创作。
+  Future<void> _confirm({int episodes = 0}) async {
     if (_confirming || _saving) return;
     if (_createdWorkId > 0) {
       _openWorkspace(_createdWorkId);
@@ -361,33 +407,99 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
       showAppToast(context, '缺少作品资料会话，请返回重新生成');
       return;
     }
-    setState(() => _confirming = true);
+    if (episodes > 0 && (episodes < 1 || episodes > 50)) {
+      showAppToast(context, '一次生成集数请填写 1–50 的整数');
+      return;
+    }
+    setState(() {
+      _confirming = true;
+      _confirmStep = '正在创建作品…';
+    });
+    var workId = 0;
     try {
-      final workId =
-          await ref.read(blueprintRepositoryProvider).confirm(_sessionId);
+      workId = await ref.read(blueprintRepositoryProvider).confirm(_sessionId);
       if (!mounted) return;
       setState(() => _createdWorkId = workId);
       ref.invalidate(myWorksProvider);
       ref.invalidate(authorWorkDetailProvider(workId));
       ref.invalidate(workBlueprintProvider(workId));
-      showAppToast(context, '作品已创建，进入工作台创作第 1 章');
+
+      if (episodes > 0) {
+        setState(() => _confirmStep = '正在提交 $episodes 集生成任务…');
+        try {
+          final job = await ref
+              .read(authorWorkRepositoryProvider)
+              .kickoffGenJob(workId, episodes: episodes);
+          ref.invalidate(welfareAssetProvider);
+          if (mounted) {
+            showAppToast(context, '已提交 ${job.total} 集，AI 正在后台逐集生成');
+          }
+        } on ApiException catch (e) {
+          if (mounted) {
+            showAppToast(
+              context,
+              '作品已创建，但一键生成未提交成功。${e.message}',
+            );
+          }
+        } catch (_) {
+          if (mounted) {
+            showAppToast(context, '作品已创建，但一键生成未提交成功，请稍后重试');
+          }
+        }
+      } else if (mounted) {
+        showAppToast(context, '作品已创建，进入工作台创作第 1 章');
+      }
+      if (!mounted) return;
       _openWorkspace(workId);
     } on ApiException catch (e) {
       if (mounted) showAppToast(context, e.message);
+      if (workId > 0 && mounted) _openWorkspace(workId);
     } catch (_) {
       if (mounted) showAppToast(context, '创建作品失败，请稍后重试');
+      if (workId > 0 && mounted) _openWorkspace(workId);
     } finally {
-      if (mounted) setState(() => _confirming = false);
+      if (mounted) {
+        setState(() {
+          _confirming = false;
+          _confirmStep = '正在创建作品…';
+        });
+      }
     }
   }
 
+  void _confirmBatch() {
+    final episodes = _batchEpisodes;
+    if (episodes == null) {
+      showAppToast(context, '一次生成集数请填写 1–50 的整数');
+      return;
+    }
+    _confirm(episodes: episodes);
+  }
+
   void _openWorkspace(int workId) {
+    if (_leftToWorkspace) return;
+    _leftToWorkspace = true;
     // 优先用列表页透传的标题，其次用资料会话里的书名（两者都没有时由工作台自己拉详情）。
-    final title = widget.workTitle.isNotEmpty ? widget.workTitle : _sessionTitle;
+    final title =
+        widget.workTitle.isNotEmpty ? widget.workTitle : _sessionTitle;
     GoRouter.of(context).pushReplacement(RoutePath.workWorkspaceUrl(
       workId: workId,
       title: title.isEmpty ? null : title,
     ));
+  }
+
+  /// 资料页底部「完成」。
+  ///
+  /// 从资料确认页确认后进入作品、或从 AI 记录打开已建作品时，「完成」要落到
+  /// 作品详情（工作台），不能只 pop 回上一个页面（从 AI 记录进来会回到 AI 记录）；
+  /// 从工作台进入时直接返回，避免重复打开工作台。
+  void _finish() {
+    final workId = _workId;
+    if (workId > 0 && !widget.fromWorkspace) {
+      _openWorkspace(workId);
+      return;
+    }
+    Navigator.of(context).maybePop();
   }
 
   /// 「全部」：底部弹出人物列表，点选后进入人物档案。
@@ -485,11 +597,16 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
       bottomNavigationBar: _loading || blueprint == null || _error.isNotEmpty
           ? null
           : BlueprintBottomBar(
-              confirming: confirming,
+              // 作品创建成功、批量任务仍在提交时继续显示确认态，
+              // 避免底部提前变成「完成」被点走而离开到上一个页面。
+              confirming: confirming || _confirming,
               busy: _confirming,
               saving: _saving,
-              onConfirm: _confirm,
-              onDone: () => Navigator.of(context).maybePop(),
+              busyLabel: _confirmStep,
+              batchController: _batchCtrl,
+              onConfirmBatch: _confirmBatch,
+              onConfirmOnly: () => _confirm(),
+              onDone: _finish,
             ),
     );
   }
@@ -604,30 +721,30 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
               ),
               const SizedBox(height: 10),
               RelationBoard(
-            characters: [
-              for (var index = 0; index < characters.length; index++)
-                RelationCharacter(
-                  key: characters[index].key,
-                  name: characters[index].name,
-                  gender: characters[index].gender,
-                  index: index,
-                  role: characters[index].role,
-                ),
-            ],
-            edges: [
-              for (final relation in blueprint.relations)
-                RelationEdge(
-                  a: relation.a,
-                  b: relation.b,
-                  label: relation.label,
-                  dash: relation.dash,
-                ),
-            ],
-            height: 236,
-            onSelect: _openCharacter,
-            emptyText: blueprint.characters.length < 2
-                ? '人物不足两位，暂无可视化的人物关系。'
-                : '暂无人物关系，可让 AI 重新整理人物关系后再查看。',
+                characters: [
+                  for (var index = 0; index < characters.length; index++)
+                    RelationCharacter(
+                      key: characters[index].key,
+                      name: characters[index].name,
+                      gender: characters[index].gender,
+                      index: index,
+                      role: characters[index].role,
+                    ),
+                ],
+                edges: [
+                  for (final relation in blueprint.relations)
+                    RelationEdge(
+                      a: relation.a,
+                      b: relation.b,
+                      label: relation.label,
+                      dash: relation.dash,
+                    ),
+                ],
+                height: 236,
+                onSelect: _openCharacter,
+                emptyText: blueprint.characters.length < 2
+                    ? '人物不足两位，暂无可视化的人物关系。'
+                    : '暂无人物关系，可让 AI 重新整理人物关系后再查看。',
               ),
             ],
           ),
@@ -649,9 +766,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
               else
                 Column(
                   children: [
-                    for (var index = 0;
-                        index < blueprint.items.length;
-                        index++)
+                    for (var index = 0; index < blueprint.items.length; index++)
                       BlueprintItemRow(
                         item: blueprint.items[index],
                         first: index == 0,
@@ -672,6 +787,56 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                   fontSize: 11.5, height: 1.7, color: AppColors.text3),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// 「让 AI 重新整理」输入弹窗。
+///
+/// 控制器跟随弹窗生命周期释放，避免退场动画期间 TextField 重建时访问已释放的控制器。
+class _RegenerateInstructionDialog extends StatefulWidget {
+  const _RegenerateInstructionDialog({required this.hintText});
+
+  final String hintText;
+
+  @override
+  State<_RegenerateInstructionDialog> createState() =>
+      _RegenerateInstructionDialogState();
+}
+
+class _RegenerateInstructionDialogState
+    extends State<_RegenerateInstructionDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('让 AI 重新整理'),
+      content: TextField(
+        controller: _controller,
+        maxLines: 3,
+        maxLength: 200,
+        decoration: InputDecoration(
+          hintText: widget.hintText,
+          counterText: '',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('开始整理'),
+        ),
       ],
     );
   }

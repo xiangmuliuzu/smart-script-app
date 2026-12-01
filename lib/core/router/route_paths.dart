@@ -392,12 +392,18 @@ class RoutePath {
 
   /// 作品资料（v3）：待确认会话走 `sessionId`，已建作品走 `workId`。
   static const String aiBlueprint = '/ai/blueprint';
-  static String aiBlueprintUrl({int sessionId = 0, int workId = 0, String? title}) => Uri(
+  static String aiBlueprintUrl(
+      {int sessionId = 0,
+      int workId = 0,
+      String? title,
+      bool fromWorkspace = false}) =>
+      Uri(
         path: aiBlueprint,
         queryParameters: <String, String>{
           if (sessionId > 0) 'sessionId': '$sessionId',
           if (workId > 0) 'workId': '$workId',
           if (title != null && title.isNotEmpty) 'title': title,
+          if (fromWorkspace) 'from': 'workspace',
         },
       ).toString();
 

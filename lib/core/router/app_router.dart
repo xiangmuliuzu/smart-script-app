@@ -627,6 +627,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             workId: int.tryParse(query['workId'] ?? '') ?? 0,
             workTitle: query['title'] ?? '',
             isConfirmation: (int.tryParse(query['sessionId'] ?? '') ?? 0) > 0,
+            fromWorkspace: query['from'] == 'workspace',
           );
         },
       ),

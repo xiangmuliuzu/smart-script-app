@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../ai/widgets/ai_model_selector.dart';
 import '../../ai/widgets/ai_skill_selector.dart';
@@ -6,16 +7,17 @@ import '../../ai/widgets/ai_skill_selector.dart';
 /// 作品设定页（AI 创作第一步）。
 ///
 /// 三段结构对齐原型：1 · 作品（书名 / 故事灵感）、2 · 题材（chips）、
-/// 3 · 创作要求（你的要求 + 模型 + 可展开的「高级参数：导演 Skill」）。
+/// 3 · 创作要求（计划集数 / 你的要求 + 模型 + 可展开的「高级参数：导演 Skill」）。
 ///
-/// 集数与单集时长不再由作者填写：后端 `BlueprintService.setup()` 缺省按 12 集 / 2 分钟兜底，
-/// 分集大纲也不在资料阶段生成（每章写作时现生成）。
+/// 计划集数是「全季结束集数」，由作者在 1–50 内填写；单集时长仍按 2 分钟兜底。
+/// 分集大纲不在资料阶段生成（每章写作时现生成）。
 class BlueprintSetupForm extends StatefulWidget {
   const BlueprintSetupForm({
     super.key,
     required this.titleController,
     required this.ideaController,
     required this.requirementController,
+    required this.episodeController,
     required this.selectedGenres,
     required this.onGenresChanged,
     required this.selectedModel,
@@ -28,6 +30,7 @@ class BlueprintSetupForm extends StatefulWidget {
   final TextEditingController titleController;
   final TextEditingController ideaController;
   final TextEditingController requirementController;
+  final TextEditingController episodeController;
   final Set<String> selectedGenres;
   final ValueChanged<Set<String>> onGenresChanged;
   final String? selectedModel;
@@ -137,6 +140,36 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
                   ),
                 ),
               ),
+              _SetupField(
+                label: '计划集数',
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 76,
+                      child: TextField(
+                        controller: widget.episodeController,
+                        enabled: widget.enabled,
+                        maxLength: 2,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        textAlign: TextAlign.center,
+                        decoration: const InputDecoration(
+                          hintText: '12',
+                          counterText: '',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        '集（1–50），全季结束集数；不是本次生成数量。',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.text3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               AiModelSelector(
                 selectedModel: widget.selectedModel,
                 onChanged: widget.onModelChanged,
@@ -182,7 +215,7 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
         const Padding(
           padding: EdgeInsets.fromLTRB(2, 14, 2, 0),
           child: Text(
-            '资料只生成作品级内容：故事核心、世界与规则、主要人物、关键物品。分集大纲在写每一章时现生成。',
+            '资料只生成作品级内容：故事核心、世界与规则、主要人物、关键物品。资料确认后可一次生成 1–50 集，也可进入工作台逐集创作。',
             style: TextStyle(fontSize: 12, height: 1.7, color: AppColors.text3),
           ),
         ),

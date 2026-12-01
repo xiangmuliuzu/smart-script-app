@@ -38,6 +38,7 @@ class _GeneratingRepository extends BlueprintRepository {
   Future<BlueprintSession> generate({
     required String title,
     required String inspiration,
+    int? episodes,
     String? genre,
     String? prompt,
     int? skillId,
@@ -96,11 +97,12 @@ void main() {
     expect(find.text('剩余 76 积分'), findsOneWidget);
     expect(find.text('生成作品资料'), findsOneWidget);
     expect(find.text('高级参数：导演 Skill'), findsOneWidget);
-    // 资料口径说明必须与后端一致：分集大纲不在资料阶段生成。
+    // 资料口径说明必须与后端一致：资料阶段只产作品级内容，确认后可批量生成。
     expect(
-      find.textContaining('分集大纲在写每一章时现生成'),
+      find.textContaining('资料确认后可一次生成 1–50 集'),
       findsOneWidget,
     );
+    expect(find.text('计划集数'), findsOneWidget);
   });
 
   testWidgets('题材 chips 可点击切换选中态', (tester) async {

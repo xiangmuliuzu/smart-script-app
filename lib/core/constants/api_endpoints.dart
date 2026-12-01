@@ -185,6 +185,15 @@ class ApiEndpoints {
   /// 审核记录（审核历史 + 管理员意见）
   static String authorWorkReviewRecords(int workId) =>
       '/users/me/works/$workId/review-records';
+  /// 一键生成整季：按已确认作品资料生成 N 集事件卡并入队（1–50）
+  static String contentWorkGenKickoff(int workId) =>
+      '/content/works/$workId/gen-jobs/kickoff';
+  /// 最近一条批量生成任务（无任务时 data=null）
+  static String contentWorkGenLatest(int workId) =>
+      '/content/works/$workId/gen-jobs/latest';
+  /// 批量生成任务进度
+  static String contentWorkGenJob(int workId, int jobId) =>
+      '/content/works/$workId/gen-jobs/$jobId';
 
   // ===== B 模块外部视频/漫剧契约（2.8）=====
   /// 短剧信息流（公开，分页 {total, list}，接口 2.8.1）

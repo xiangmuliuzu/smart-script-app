@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import 'author_work_models.dart';
 import 'work_character_models.dart';
+import 'work_gen_job_models.dart';
 
 /// B 模块「我的作品」写作链路数据层。
 ///
@@ -276,6 +277,29 @@ class AuthorWorkRepository {
       parser: _listParser,
     );
     return _mapItems(data, AvatarPreset.fromJson);
+  }
+
+  /// 资料确认后一键生成整季（1–50 集），返回后台任务进度。
+  Future<WorkGenJob> kickoffGenJob(int workId, {required int episodes}) async {
+    final data = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkGenKickoff(workId),
+      data: <String, dynamic>{'episodes': episodes},
+      parser: _mapParser,
+    );
+    if (data == null || data['jobId'] == null) {
+      throw ApiException('一键生成任务提交失败');
+    }
+    return WorkGenJob.fromJson(data);
+  }
+
+  /// 最近一条批量生成任务；没有任务返回 null。
+  Future<WorkGenJob?> latestGenJob(int workId) async {
+    final data = await _api.get<Map<String, dynamic>>(
+      ApiEndpoints.contentWorkGenLatest(workId),
+      parser: _mapParser,
+    );
+    if (data == null || data['jobId'] == null) return null;
+    return WorkGenJob.fromJson(data);
   }
 
   static List<dynamic> _listParser(dynamic raw) =>

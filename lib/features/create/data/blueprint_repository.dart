@@ -53,6 +53,7 @@ class BlueprintRepository {
   Future<BlueprintSession> generate({
     required String title,
     required String inspiration,
+    int? episodes,
     String? genre,
     String? prompt,
     int? skillId,
@@ -66,6 +67,7 @@ class BlueprintRepository {
       data: <String, dynamic>{
         'title': title,
         'inspiration': inspiration,
+        if (episodes != null) 'episodes': episodes,
         if (genre != null && genre.trim().isNotEmpty) 'genre': genre.trim(),
         if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim(),
         if (skillId != null) 'skillId': skillId,

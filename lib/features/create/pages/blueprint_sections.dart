@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
@@ -15,15 +16,21 @@ class BlueprintBottomBar extends StatelessWidget {
     required this.confirming,
     required this.busy,
     required this.saving,
-    required this.onConfirm,
+    required this.batchController,
+    required this.onConfirmBatch,
+    required this.onConfirmOnly,
     required this.onDone,
+    this.busyLabel = '正在创建作品…',
   });
 
   final bool confirming;
   final bool busy;
   final bool saving;
-  final VoidCallback onConfirm;
+  final TextEditingController batchController;
+  final VoidCallback onConfirmBatch;
+  final VoidCallback onConfirmOnly;
   final VoidCallback onDone;
+  final String busyLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +42,70 @@ class BlueprintBottomBar extends StatelessWidget {
         border: Border(top: BorderSide(color: AppColors.divider)),
       ),
       child: confirming
-          ? FilledButton(
-              onPressed: busy || saving ? null : onConfirm,
-              child: Text(busy ? '正在创建作品…' : '确认，开始创作'),
+          ? ValueListenableBuilder<TextEditingValue>(
+              valueListenable: batchController,
+              builder: (context, value, _) {
+                final count = int.tryParse(value.text.trim()) ?? 0;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          '一次生成',
+                          style: TextStyle(fontSize: 12.5, color: AppColors.text2),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 62,
+                          child: TextField(
+                            controller: batchController,
+                            enabled: !busy && !saving,
+                            maxLength: 2,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            textAlign: TextAlign.center,
+                            decoration: const InputDecoration(
+                              hintText: '12',
+                              counterText: '',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            '集（1–50），确认后后台逐集生成',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11.5, color: AppColors.text3),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: busy || saving ? null : onConfirmBatch,
+                      child: Text(
+                        busy
+                            ? busyLabel
+                            : '确认资料，AI 生成 ${count >= 1 && count <= 50 ? count : 'N'} 集',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: busy || saving ? null : onConfirmOnly,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.text3,
+                        minimumSize: const Size.fromHeight(36),
+                      ),
+                      child: const Text('只确认资料，逐集创作'),
+                    ),
+                  ],
+                );
+              },
             )
           : FilledButton.tonal(
               onPressed: onDone,

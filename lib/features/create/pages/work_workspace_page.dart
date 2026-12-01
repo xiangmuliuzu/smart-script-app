@@ -16,6 +16,7 @@ import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
 import '../data/blueprint_providers.dart';
 import '../data/chapter_meta_models.dart';
+import '../data/work_gen_job_models.dart';
 import '../widgets/work_chapter_tab.dart';
 import '../widgets/work_publish_tab.dart';
 import '../widgets/work_settings_tab.dart';
@@ -47,17 +48,57 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
     with TickerProviderStateMixin {
   late final TabController _tabController;
   bool _creatingChapter = false;
+  WorkGenJob? _genJob;
+  Timer? _genJobTimer;
+  int _lastJobDone = -1;
+  bool _jobDismissed = false;
+  bool _backfillingMeta = false;
+  int _backfillDone = 0;
+  int _backfillTotal = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    unawaited(_loadGenJob());
   }
 
   @override
   void dispose() {
+    _genJobTimer?.cancel();
     _tabController.dispose();
     super.dispose();
+  }
+
+  /// 读取最近一条批量生成任务：资料确认后一键生成会在这里显示后台进度。
+  Future<void> _loadGenJob() async {
+    try {
+      final job =
+          await ref.read(authorWorkRepositoryProvider).latestGenJob(widget.workId);
+      if (!mounted) return;
+      final doneChanged = job != null && job.doneCount != _lastJobDone;
+      if (doneChanged) {
+        _lastJobDone = job.doneCount;
+        ref.invalidate(authorWorkDetailProvider(widget.workId));
+        ref.invalidate(workChapterMetaProvider(widget.workId));
+      }
+      setState(() => _genJob = job);
+      if (job != null && job.isActive) {
+        _scheduleGenJobPoll();
+      } else {
+        _genJobTimer?.cancel();
+        _genJobTimer = null;
+      }
+    } catch (_) {
+      // 进度读取失败不影响工作台主流程，下一轮定时器会重试。
+    }
+  }
+
+  void _scheduleGenJobPoll() {
+    if (_genJobTimer != null) return;
+    _genJobTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      _loadGenJob();
+    });
   }
 
   /// 「＋ 新建章节」：优先 AI 起草本章概要；AI 不可用（积分不足 / 失败）时
@@ -137,6 +178,89 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
     }
   }
 
+  /// 一键生成只落了正文、没写本章资料的章节（旧后端或单集整理失败时会出现）。
+  ///
+  /// 判定必须同时满足「有正文」和「人物/物品/关系全空」，避免把刚建的空章算进来。
+  List<AuthorChapterItem> _missingMetaChapters(
+    AuthorWorkDetail detail,
+    ChapterMetaTable metas,
+  ) {
+    return detail.chapters
+        .where((chapter) =>
+            chapter.content.trim().isNotEmpty &&
+            metas.of(chapter.chapterNo).isEmpty)
+        .toList(growable: false);
+  }
+
+  /// 逐集补写本章资料：调用后端既有 `AI 整理` 接口，不重写正文。
+  ///
+  /// 旧部署版本的一键生成不会自动整理人物/物品/关系；这里让作者显式确认后补齐，
+  /// 避免直接把「资料为空」留给读者看到。中途积分不足或失败时保留已补齐的章节。
+  Future<void> _backfillMeta(List<AuthorChapterItem> missing) async {
+    if (_backfillingMeta || missing.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('补齐本章资料'),
+        content: Text(
+          '将按正文逐集整理 ${missing.length} 集的出场人物、物品与关系，'
+          '每集约消耗一次 AI 额度。是否继续？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('开始补齐'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final repo = ref.read(blueprintRepositoryProvider);
+    var success = 0;
+    var failure = '';
+    setState(() {
+      _backfillingMeta = true;
+      _backfillDone = 0;
+      _backfillTotal = missing.length;
+    });
+    for (final chapter in missing) {
+      try {
+        await repo.organizeChapterMeta(
+          workId: widget.workId,
+          chapterNo: chapter.chapterNo,
+          instruction: '只整理本章实际出场的人物、物品与关系，不要新增作品名单外的人物或道具。',
+        );
+        success++;
+      } on ApiException catch (e) {
+        failure = isQuotaInsufficientError(e)
+            ? '积分不足，已停止补齐'
+            : '第 ${chapter.chapterNo} 章整理失败：${e.message}';
+        break;
+      } catch (_) {
+        failure = '第 ${chapter.chapterNo} 章整理失败，请稍后重试';
+        break;
+      } finally {
+        if (mounted) {
+          setState(() => _backfillDone = success);
+        }
+      }
+    }
+    if (!mounted) return;
+    ref.invalidate(workChapterMetaProvider(widget.workId));
+    ref.invalidate(welfareAssetProvider);
+    setState(() => _backfillingMeta = false);
+    if (failure.isEmpty) {
+      showAppToast(context, '已补齐 $success 集本章资料');
+    } else {
+      showAppToast(context, '已补齐 $success/${missing.length} 集：$failure');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // 预先订阅一次积分：新建章节时要即时判断「积分不足 → 降级空白章」，
@@ -173,9 +297,27 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
           onOpenBlueprint: () => context.push(RoutePath.aiBlueprintUrl(
             workId: widget.workId,
             title: detail.work.title,
+            fromWorkspace: true,
           )),
           onOpenSettings: () => _tabController.animateTo(2),
         ),
+        if (!_jobDismissed && _genJob != null && (_genJob!.isActive || _genJob!.isPaused))
+          _WorkGenJobBanner(
+            job: _genJob!,
+            onDismiss: () => setState(() => _jobDismissed = true),
+          ),
+        if (_genJob?.isSucceeded == true)
+          Builder(builder: (context) {
+            final missing = _missingMetaChapters(detail, metas);
+            if (missing.isEmpty) return const SizedBox.shrink();
+            return _MissingMetaBanner(
+              count: missing.length,
+              busy: _backfillingMeta,
+              done: _backfillDone,
+              total: _backfillTotal,
+              onRepair: () => _backfillMeta(missing),
+            );
+          }),
         Material(
           color: AppColors.card,
           child: TabBar(
@@ -214,6 +356,72 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 一键生成后「本章资料」为空的修复入口。
+///
+/// 只负责提示和触发补写，不自动扣积分；作者点「补齐」并二次确认后才逐集调用 AI。
+class _MissingMetaBanner extends StatelessWidget {
+  const _MissingMetaBanner({
+    required this.count,
+    required this.busy,
+    required this.done,
+    required this.total,
+    required this.onRepair,
+  });
+
+  final int count;
+  final bool busy;
+  final int done;
+  final int total;
+  final VoidCallback onRepair;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7E8),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFF0D9A8)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.auto_awesome, size: 18, color: Color(0xFFB7791F)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  busy
+                      ? '正在补齐本章资料 $done/$total'
+                      : '$count 集缺少本章资料',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF8A5A12),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  busy
+                      ? '按正文逐集整理人物、物品与关系，请勿离开'
+                      : '一键生成只落了正文，出场人物 / 物品 / 关系还没写入',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFF8A5A12)),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: busy ? null : onRepair,
+            child: Text(busy ? '补齐中…' : '补齐'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -362,6 +570,103 @@ class _WorkHeader extends StatelessWidget {
     final text = raw.trim();
     if (text.length >= 16) return text.substring(5, 16);
     return text;
+  }
+}
+
+class _WorkGenJobBanner extends StatelessWidget {
+  const _WorkGenJobBanner({required this.job, required this.onDismiss});
+
+  final WorkGenJob job;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final paused = job.isPaused;
+    final queued = job.status == 'queued';
+    final percent = (job.ratio * 100).floor();
+    final statusText = paused
+        ? (job.lastError.isEmpty ? '生成已暂停，可继续生成' : job.lastError)
+        : queued
+            ? '已提交，正在准备创作台账…'
+            : job.currentNo > 0
+                ? '正在写第 ${job.currentNo} 集'
+                : 'AI 正在逐集生成，关掉页面也会在后台继续';
+    final sub = paused
+        ? '${job.doneCount}/${job.total} 集完成'
+        : '${job.doneCount}/${job.total} 集完成 · 后台逐集生成，可离开此页';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(AppRadius.rSmall),
+        border: Border.all(color: AppColors.warning.withOpacity(0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome, size: 18, color: AppColors.warning),
+              const SizedBox(width: 8),
+              const Text(
+                'AI 批量生成',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${job.doneCount}/${job.total} 集',
+                style: const TextStyle(fontSize: 11, color: AppColors.text3),
+              ),
+              const Spacer(),
+              Text(
+                '$percent%',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.warning,
+                ),
+              ),
+              IconButton(
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close, size: 16, color: AppColors.text3),
+                visualDensity: VisualDensity.compact,
+                tooltip: '收起进度（后台继续生成）',
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: job.ratio,
+              minHeight: 6,
+              backgroundColor: AppColors.fill,
+              valueColor:
+                  const AlwaysStoppedAnimation<Color>(AppColors.warning),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '$statusText${job.currentNo > 0 && job.currentTitle.isNotEmpty ? '《${job.currentTitle}》' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: AppColors.text2),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: AppColors.text3),
+          ),
+        ],
+      ),
+    );
   }
 }
 
