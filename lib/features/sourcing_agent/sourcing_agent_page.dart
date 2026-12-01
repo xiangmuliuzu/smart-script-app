@@ -832,7 +832,7 @@ class _AgentAvatar extends StatelessWidget {
         ],
       ),
       child: Image.asset(
-        'assets/images/sourcing_agent_bubble.png',
+        'assets/images/sourcing_agent_cloud.png',
         fit: BoxFit.contain,
         excludeFromSemantics: true,
       ),

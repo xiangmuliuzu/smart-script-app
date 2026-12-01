@@ -89,8 +89,16 @@ void main() {
     await _mount(tester, adapter);
     expect(find.text('这次想找什么样的剧本？'), findsOneWidget);
     expect(find.textContaining('你好呀，我是 AI 选本顾问'), findsOneWidget);
+    final cloudAvatar = find.byWidgetPredicate((widget) {
+      if (widget is! Image) return false;
+      final image = widget.image;
+      return image is AssetImage &&
+          image.assetName == 'assets/images/sourcing_agent_cloud.png';
+    });
+    expect(cloudAvatar, findsWidgets);
     await tester.tap(find.textContaining('预算 5 万以内'));
     await tester.pumpAndSettle();
+    expect(cloudAvatar, findsWidgets);
     // 不展示思考链/查询过程，也不显示 DSML 乱码或空的“未找到”卡片
     expect(find.text('查询过程'), findsNothing);
     expect(find.textContaining('DSML'), findsNothing);
