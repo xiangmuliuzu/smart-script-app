@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/auth_providers.dart';
 import '../../../core/router/route_paths.dart';
+import '../../../core/services/realtime_socket.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_url.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -44,6 +47,7 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
   _TradeContext? _tradeContext; // 交易会话上下文
   Quote? _latestQuote; // 最新报价（顶部议价栏展示的金额来源）
   ChatMessage? _quotedMessage; // 待引用的消息（输入框上方引用条展示）
+  StreamSubscription<RealtimeEvent>? _realtimeSub;
 
   @override
   void initState() {
@@ -51,6 +55,14 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
     // 输入文字或修改金额后立即刷新发送按钮可用态
     _inputController.addListener(_onInputChanged);
     _amountController.addListener(_onInputChanged);
+    // 长连接 chat 帧到达即刷新消息并标记已读，页面停留时无需手动重进
+    _realtimeSub = ref.read(realtimeSocketProvider).events.listen((event) {
+      if (!mounted || event.type != 'chat') return;
+      final sessionId = event.payload['sessionId'];
+      if (sessionId is! num || sessionId.toInt() != widget.sessionId) return;
+      ref.invalidate(messagesProvider(widget.sessionId));
+      _markAsRead();
+    });
     // 进入页面时标记已读
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _markAsRead();
@@ -73,6 +85,7 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
 
   @override
   void dispose() {
+    _realtimeSub?.cancel();
     _inputController.removeListener(_onInputChanged);
     _amountController.removeListener(_onInputChanged);
     _inputController.dispose();
