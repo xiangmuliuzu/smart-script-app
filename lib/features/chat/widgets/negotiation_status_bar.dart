@@ -99,6 +99,9 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
                   child: OutlinedButton.icon(
                     onPressed: _openingOrder ? null : _openOrder,
                     style: OutlinedButton.styleFrom(
+                      // 主题的 minimumSize 为 Size.fromHeight(44)（最小宽度无限），
+                      // 本按钮位于 Row 内（宽度约束 0..∞），必须覆盖为有限最小宽度。
+                      minimumSize: const Size(0, 44),
                       foregroundColor: AppColors.success,
                       side: BorderSide(color: AppColors.success.withOpacity(0.5)),
                       visualDensity: VisualDensity.compact,
