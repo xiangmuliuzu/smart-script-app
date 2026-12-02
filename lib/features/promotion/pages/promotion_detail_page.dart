@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
@@ -207,24 +206,8 @@ class _PromotionDetailPageState extends ConsumerState<PromotionDetailPage> {
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Image.network(
-                        AppConfig.resolveAssetUrl(application.materialUrl!),
-                        fit: BoxFit.cover,
-                        cacheWidth: 1080,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: AppColors.fill,
-                          alignment: Alignment.center,
-                          child: const Text(
-                            '素材预览失败',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.text3,
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: BannerMaterialPreview(
+                      url: application.materialUrl!,
                     ),
                   ),
                 ],

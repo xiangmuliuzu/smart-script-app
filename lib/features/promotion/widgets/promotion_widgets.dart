@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_time.dart';
 import '../../bookstore/widgets/bookstore_widgets.dart';
@@ -553,6 +554,40 @@ class PromotionSlotCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 轮播素材预览：固定 2.25:1 取景框，与上传比例约束一致。
+class BannerMaterialPreview extends StatelessWidget {
+  const BannerMaterialPreview({super.key, required this.url});
+
+  final String url;
+
+  /// 上传硬校验区间（2.2:1～2.3:1）。
+  static const double minAspectRatio = 2.2;
+  static const double maxAspectRatio = 2.3;
+
+  /// 取景框比例取区间中值。
+  static const double aspectRatio = 2.25;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: aspectRatio,
+      child: Image.network(
+        AppConfig.resolveAssetUrl(url),
+        fit: BoxFit.cover,
+        cacheWidth: 1080,
+        errorBuilder: (_, __, ___) => Container(
+          color: AppColors.fill,
+          alignment: Alignment.center,
+          child: const Text(
+            '素材预览失败',
+            style: TextStyle(fontSize: 11, color: AppColors.text3),
           ),
         ),
       ),
