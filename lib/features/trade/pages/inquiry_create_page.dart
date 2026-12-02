@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
+import '../../bookstore/data/bookstore_models.dart';
+import '../../bookstore/data/content_providers.dart';
 import '../data/trade_models.dart';
 import '../data/trade_providers.dart';
 
@@ -69,6 +71,8 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
     // 与后端校验一致；若实为无版权，后端会归一忽略误传值）
     final copyrighted =
         ref.watch(copyrightStatusProvider(widget.workId!)).valueOrNull ?? true;
+    // 作品详情：用于按授权类型展示作者设置的三档价格（未配置时隐藏价格）。
+    final detail = ref.watch(workDetailProvider(widget.workId!)).valueOrNull;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -78,14 +82,14 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 作品信息卡片
-            _buildWorkInfoCard(),
+            _buildWorkInfoCard(detail),
             const SizedBox(height: 24),
 
             // 授权类型：仅有版权作品展示选择器；无版权改为免签合同直达付款的提示
             _buildSectionTitle(copyrighted ? '授权类型 *' : '授权类型'),
             const SizedBox(height: 8),
             if (copyrighted)
-              _buildLicenseTypeSelector()
+              _buildLicenseTypeSelector(detail)
             else
               _buildNoCopyrightNotice(),
             const SizedBox(height: 16),
@@ -114,7 +118,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
               controller: _budgetController,
               decoration: const InputDecoration(
                 hintText: '请输入您的预算金额',
-                border: const OutlineInputBorder(),
+                border: OutlineInputBorder(),
                 prefixText: '¥ ',
               ),
               keyboardType: TextInputType.number,
@@ -165,7 +169,8 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
     );
   }
 
-  Widget _buildWorkInfoCard() {
+  Widget _buildWorkInfoCard(BookItem? detail) {
+    final priceText = _selectedPriceText(detail);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -182,7 +187,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
               color: AppColors.fill,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(Icons.article, color: AppColors.text3, size: 32),
+            child: const Icon(Icons.article, color: AppColors.text3, size: 32),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -190,7 +195,9 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.workTitle ?? '作品',
+                  detail?.title.isNotEmpty == true
+                      ? detail!.title
+                      : (widget.workTitle ?? '作品'),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w500,
@@ -201,7 +208,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
                 const SizedBox(height: 4),
                 Text(
                   '作品ID: ${widget.workId}',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.text3,
                   ),
@@ -209,15 +216,51 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
               ],
             ),
           ),
+          if (priceText != null) ...[
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  priceText,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.warning,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _licenseLabel(_licenseType),
+                  style: const TextStyle(fontSize: 11, color: AppColors.text3),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
+  /// 当前所选授权类型的价格文案；作品未配置三档价格时返回 null（不展示价格）。
+  String? _selectedPriceText(BookItem? detail) {
+    if (detail == null || !detail.hasTierPricing) return null;
+    final price = detail.priceForLicenseType(_licenseType);
+    if (price == null) return null;
+    return '¥${BookItem.formatYuan(price)}';
+  }
+
+  static String _licenseLabel(String? type) => switch (type) {
+        LicenseType.exclusive => '独家授权',
+        LicenseType.nonExclusive => '非独家授权',
+        LicenseType.adaptation => '改编授权',
+        _ => '',
+      };
+
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
-      style: TextStyle(
+      style: const TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: AppColors.text1,
@@ -250,7 +293,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
     );
   }
 
-  Widget _buildLicenseTypeSelector() {
+  Widget _buildLicenseTypeSelector(BookItem? detail) {
     final types = [
       (LicenseType.nonExclusive, '非独家授权'),
       (LicenseType.exclusive, '独家授权'),
@@ -261,6 +304,9 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
       children: types.map((item) {
         final value = item.$1;
         final label = item.$2;
+        final price = detail?.hasTierPricing == true
+            ? detail?.priceForLicenseType(value)
+            : null;
         return RadioListTile<String>(
           title: Text(label),
           value: value,
@@ -268,6 +314,16 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
           onChanged: (v) => setState(() => _licenseType = v),
           contentPadding: EdgeInsets.zero,
           activeColor: AppColors.primary,
+          secondary: price == null
+              ? null
+              : Text(
+                  '¥${BookItem.formatYuan(price)}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.warning,
+                  ),
+                ),
         );
       }).toList(),
     );
