@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/router/route_paths.dart';
 import '../../core/theme/app_colors.dart';
+import '../../shared/widgets/feature_grid.dart';
 import '../welfare/data/welfare_providers.dart';
 
 /// AI 创作中心（App 端 E 模块，原「我的剧本」入口）。
@@ -26,11 +27,34 @@ class AiCreationPage extends ConsumerWidget {
       ),
       body: ListView(
         padding: const EdgeInsets.all(12),
-        children: const [
-          _AssetCard(),
-          SizedBox(height: 12),
-          _FeatureCard(),
-          SizedBox(height: 24),
+        children: [
+          const _AssetCard(),
+          const SizedBox(height: 12),
+          FeatureGrid(
+            items: [
+              FeatureGridItem(
+                icon: Icons.auto_stories,
+                label: 'AI 剧本续写',
+                onTap: () => context.push(RoutePath.aiOutline),
+              ),
+              FeatureGridItem(
+                icon: Icons.movie_creation_outlined,
+                label: 'AI 分镜',
+                onTap: () => context.push(RoutePath.aiStoryboard),
+              ),
+              FeatureGridItem(
+                icon: Icons.auto_fix_high,
+                label: 'AI 润色',
+                onTap: () => context.push(RoutePath.aiPolish),
+              ),
+              FeatureGridItem(
+                icon: Icons.history,
+                label: 'AI 记录',
+                onTap: () => context.push(RoutePath.aiRecords),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -156,102 +180,6 @@ class _AssetItem extends StatelessWidget {
                 fontSize: 22,
                 fontWeight: FontWeight.bold)),
       ],
-    );
-  }
-}
-
-/// 功能宫格卡（3 列 2 行）。
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.r),
-        boxShadow: AppColors.cardShadow,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const columns = 3;
-          final cellWidth = constraints.maxWidth / columns;
-          return Wrap(
-            children: [
-              for (final entry in _entries(context))
-                SizedBox(
-                  width: cellWidth,
-                  height: 92,
-                  child: entry,
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  /// 功能入口定义。审核进度跳「我的作品」，其余提示建设中。
-  List<Widget> _entries(BuildContext context) {
-    return [
-      _FeatureCell(
-        icon: Icons.auto_stories,
-        label: 'AI 剧本续写',
-        onTap: () => context.push(RoutePath.aiOutline),
-      ),
-      _FeatureCell(
-        icon: Icons.movie_creation_outlined,
-        label: 'AI 分镜',
-        onTap: () => context.push(RoutePath.aiStoryboard),
-      ),
-      _FeatureCell(
-        icon: Icons.auto_fix_high,
-        label: 'AI 润色',
-        onTap: () => context.push(RoutePath.aiPolish),
-      ),
-      _FeatureCell(
-        icon: Icons.history,
-        label: 'AI 记录',
-        onTap: () => context.push(RoutePath.aiRecords),
-      ),
-    ];
-  }
-}
-
-class _FeatureCell extends StatelessWidget {
-  const _FeatureCell({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.primaryTint,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Icon(icon, color: AppColors.primary, size: 24),
-          ),
-          const SizedBox(height: 8),
-          Text(label,
-              style: const TextStyle(fontSize: 13, color: AppColors.text1)),
-        ],
-      ),
     );
   }
 }

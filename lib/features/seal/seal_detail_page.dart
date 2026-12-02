@@ -36,6 +36,10 @@ class SealDetailPage extends ConsumerWidget {
         backgroundColor: Colors.white,
         elevation: 0.5,
       ),
+      bottomNavigationBar: detailAsync.maybeWhen(
+        data: (detail) => detail == null ? null : _ManagementBar(detail: detail),
+        orElse: () => null,
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(sealDetailProvider(sealId));
@@ -85,13 +89,13 @@ class SealDetailPage extends ConsumerWidget {
 }
 
 /// 详情内容。
-class _DetailContent extends ConsumerWidget {
+class _DetailContent extends StatelessWidget {
   const _DetailContent({required this.detail});
 
   final SealDetail detail;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -100,9 +104,6 @@ class _DetailContent extends ConsumerWidget {
         _MaterialsCard(detail: detail),
         const SizedBox(height: 12),
         _StatusCard(detail: detail),
-        const SizedBox(height: 12),
-        _ManagementCard(detail: detail),
-        const SizedBox(height: 24),
       ],
     );
   }
@@ -262,72 +263,80 @@ class _StatusCard extends StatelessWidget {
   }
 }
 
-/// 印章管理操作卡片。
-class _ManagementCard extends ConsumerWidget {
-  const _ManagementCard({required this.detail});
+/// 印章详情页的固定底部操作栏。
+class _ManagementBar extends ConsumerWidget {
+  const _ManagementBar({required this.detail});
 
   final SealDetail detail;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('印章管理', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.text1)),
-            const SizedBox(height: 12),
-            // 启用（审核通过且停用）
-            if (detail.canEnable) ...[
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => _confirmEnable(context, ref),
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text('启用印章'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.success,
-                    foregroundColor: Colors.white,
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(AppRadius.rSmall)),
+    );
+    final iconStyle = IconButton.styleFrom(
+      fixedSize: const Size.square(52),
+      backgroundColor: AppColors.primaryTint,
+      side: const BorderSide(color: AppColors.divider),
+      shape: shape,
+    );
+    final canDisable = detail.canDisable;
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              IconButton.outlined(
+                onPressed: () => _onEditPressed(context, ref),
+                tooltip: '编辑印章',
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  semanticLabel: '编辑印章',
+                ),
+                style: iconStyle,
+              ),
+              const SizedBox(width: 8),
+              IconButton.outlined(
+                onPressed: () => _confirmDelete(context, ref),
+                tooltip: '删除印章',
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: AppColors.danger,
+                  semanticLabel: '删除印章',
+                ),
+                style: iconStyle,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: canDisable
+                      ? () => _confirmDisable(context, ref)
+                      : detail.canEnable
+                          ? () => _confirmEnable(context, ref)
+                          : null,
+                  icon: Icon(
+                    canDisable ? Icons.block : Icons.check_circle_outline,
+                  ),
+                  label: Text(canDisable ? '停用印章' : '启用印章'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    backgroundColor:
+                        canDisable ? AppColors.warning : AppColors.success,
+                    foregroundColor: canDisable ? AppColors.text1 : Colors.white,
+                    shape: shape,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
             ],
-            // 停用（启用中）
-            if (detail.canDisable) ...[
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _confirmDisable(context, ref),
-                  icon: const Icon(Icons.block),
-                  label: const Text('停用印章'),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.warning),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            // 编辑按钮（启用中须先停用）
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _onEditPressed(context, ref),
-                icon: const Icon(Icons.edit),
-                label: const Text('编辑印章'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // 删除按钮
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _confirmDelete(context, ref),
-                icon: const Icon(Icons.delete),
-                label: const Text('删除印章'),
-                style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

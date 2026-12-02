@@ -69,7 +69,7 @@ class OrderDetailPage extends ConsumerWidget {
                       ],
                       if (delivery != null) ...[
                         const SizedBox(height: 10),
-                        _buildDeliveryCard(context, ref, order, delivery),
+                        _buildDeliveryCard(delivery),
                       ],
                       const SizedBox(height: 10),
                       _buildPartyCard(order),
@@ -345,12 +345,7 @@ class OrderDetailPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildDeliveryCard(
-    BuildContext context,
-    WidgetRef ref,
-    Order order,
-    CopyrightDelivery delivery,
-  ) {
+  Widget _buildDeliveryCard(CopyrightDelivery delivery) {
     final fileCount = delivery.files?.length ?? 0;
     return _buildCard('交割信息', [
       _infoRow('交割单号', delivery.deliveryNo),
@@ -359,26 +354,60 @@ class OrderDetailPage extends ConsumerWidget {
       _infoRow('交割文件', fileCount > 0 ? '$fileCount 个' : '暂未上传'),
       if (delivery.certNo != null && delivery.certNo!.isNotEmpty)
         _infoRow('版权证书号', delivery.certNo!),
-      const SizedBox(height: 4),
-      SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () => _openDeliveryPage(context, ref, order),
-          icon: const Icon(Icons.folder_open_outlined, size: 18),
-          label: const Text('查看交割详情', style: TextStyle(fontSize: 14)),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.text1,
-            side: const BorderSide(color: AppColors.primary),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-      ),
     ]);
   }
 
-  /// 底部操作栏：按状态与角色分化
-  Widget _buildBottomBar(BuildContext context, WidgetRef ref, Order order, bool isBuyer, CopyrightDelivery? delivery) {
+  Widget _buildBottomBar(
+    BuildContext context,
+    WidgetRef ref,
+    Order order,
+    bool isBuyer,
+    CopyrightDelivery? delivery,
+  ) {
+    final showDeliveryLink =
+        delivery != null && order.status != OrderStatus.delivering;
+    final stateActions = _buildStateActions(context, ref, order, isBuyer, delivery);
+    if (!showDeliveryLink && stateActions == null) return const SizedBox.shrink();
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showDeliveryLink)
+                Center(
+                  child: TextButton.icon(
+                    onPressed: () => _openDeliveryPage(context, ref, order),
+                    icon: const Icon(Icons.folder_open_outlined, size: 18),
+                    label: const Text('查看交割详情'),
+                  ),
+                ),
+              if (showDeliveryLink && stateActions != null)
+                const SizedBox(height: 4),
+              if (stateActions != null) stateActions,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 根据角色与状态显示签署、付款、交割或联系操作。
+  Widget? _buildStateActions(
+    BuildContext context,
+    WidgetRef ref,
+    Order order,
+    bool isBuyer,
+    CopyrightDelivery? delivery,
+  ) {
     final status = order.status;
 
     // 待签署：显示合同签署入口（双方签满后后端自动进入付款中）
@@ -389,7 +418,7 @@ class OrderDetailPage extends ConsumerWidget {
     // 付款中：买方付款并可取消；卖方只等待，无取消入口
     if (status == OrderStatus.paying) {
       if (isBuyer) return _buildPayBar(context, ref, order);
-      return _buildContactBar(context, ref, order, isBuyer,
+      return _buildContactAction(context, ref, order,
           order.contractId == null ? '订单已达成，等待买方付款（本交易未签合同）' : '合同已签署，等待买方付款');
     }
 
@@ -435,126 +464,115 @@ class OrderDetailPage extends ConsumerWidget {
     }
     // 已完成
     if (status == OrderStatus.completed) {
-      return Container(
-        padding: const EdgeInsets.all(16),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppColors.divider)),
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              const Icon(Icons.check_circle, color: AppColors.success, size: 18),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text('交易已完成，如有问题请联系管理员', style: TextStyle(fontSize: 13, color: AppColors.text2)),
-              ),
-            ],
+      return const Row(
+        children: [
+          Icon(Icons.check_circle, color: AppColors.success, size: 18),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '交易已完成，如有问题请联系管理员',
+              style: TextStyle(fontSize: 13, color: AppColors.text2),
+            ),
           ),
-        ),
+        ],
       );
     }
 
-    return const SizedBox.shrink();
+    return null;
   }
 
-  /// 取消订单入口按钮（仅买方，confirmed 与未付款 paying 可发起）
+  static const _actionShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(AppRadius.rSmall)),
+  );
+
+  Widget _actionGroup(String hint, Widget action) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          hint,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: AppColors.text3),
+        ),
+        const SizedBox(height: 8),
+        action,
+      ],
+    );
+  }
+
+  Widget _prePaymentRow(Widget primary, {Widget? cancel}) {
+    return Row(
+      children: [
+        if (cancel != null) ...[
+          Expanded(child: cancel),
+          const SizedBox(width: 8),
+        ],
+        Expanded(flex: 2, child: primary),
+      ],
+    );
+  }
+
   Widget _cancelButton(BuildContext context, WidgetRef ref, Order order) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: () => _cancelOrder(context, ref, order),
-        icon: const Icon(Icons.cancel_outlined, size: 18),
-        label: const Text('取消订单', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.danger,
-          side: const BorderSide(color: AppColors.danger),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    return OutlinedButton(
+      onPressed: () => _cancelOrder(context, ref, order),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        foregroundColor: AppColors.danger,
+        side: const BorderSide(color: AppColors.danger),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        shape: _actionShape,
+      ),
+      child: const Text('取消订单', textAlign: TextAlign.center),
+    );
+  }
+
+  ButtonStyle _primaryActionStyle() {
+    return FilledButton.styleFrom(
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: _actionShape,
+    );
+  }
+
+  Widget _buildContractSignBar(
+    BuildContext context,
+    WidgetRef ref,
+    Order order,
+    bool isBuyer,
+  ) {
+    return _actionGroup(
+      '合同尚未完成签署，请双方各自完成签署后再进行付款',
+      _prePaymentRow(
+        FilledButton.icon(
+          onPressed: () => context.push(
+            '${RoutePath.contractSign}?orderId=${order.orderId}',
+          ),
+          icon: const Icon(Icons.description_outlined, size: 18),
+          label: const Text('查看并签署合同', textAlign: TextAlign.center),
+          style: _primaryActionStyle(),
         ),
+        cancel: isBuyer ? _cancelButton(context, ref, order) : null,
       ),
     );
   }
 
-  /// 合同签署栏：查看并签署合同；仅买方可在付款前取消订单
-  Widget _buildContractSignBar(BuildContext context, WidgetRef ref, Order order, bool isBuyer) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('合同尚未完成签署，请双方各自完成签署后再进行付款',
-                style: TextStyle(fontSize: 12, color: AppColors.text3)),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  context.push('${RoutePath.contractSign}?orderId=${order.orderId}');
-                },
-                icon: const Icon(Icons.description_outlined, size: 18),
-                label: const Text('查看并签署合同', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // 取消订单：仅买方在付款前可发起，卖方无取消入口
-            if (isBuyer) _cancelButton(context, ref, order),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 买方付款栏
   Widget _buildPayBar(BuildContext context, WidgetRef ref, Order order) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              // 无版权单成单即 paying：未经合同签署，不能误示「合同已签署完成」
-              order.contractId == null
-                  ? '本作品未确权，交易免签合同；买方付款后订单进入交割'
-                  : '合同已签署完成，请买方付款，付款后订单进入交割',
-              style: const TextStyle(fontSize: 12, color: AppColors.text3),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => _payOrder(context, ref, order),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: Text('付款 ${order.amountYuan}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // 尚未付款，买方也可取消（付款后不可取消且不退款）
-            _cancelButton(context, ref, order),
-          ],
+    return _actionGroup(
+      order.contractId == null
+          ? '本作品未确权，交易免签合同；买方付款后订单进入交割'
+          : '合同已签署完成，请买方付款，付款后订单进入交割',
+      _prePaymentRow(
+        FilledButton(
+          onPressed: () => _payOrder(context, ref, order),
+          style: _primaryActionStyle(),
+          child: Text(
+            '付款 ${order.amountYuan}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            textAlign: TextAlign.center,
+          ),
         ),
+        cancel: _cancelButton(context, ref, order),
       ),
     );
   }
@@ -567,100 +585,51 @@ class OrderDetailPage extends ConsumerWidget {
     required String buttonLabel,
     bool outlined = false,
   }) {
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
-    final child = Text(buttonLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600));
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(hint, style: const TextStyle(fontSize: 12, color: AppColors.text3)),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: outlined
-                  ? OutlinedButton(
-                      onPressed: () => _openDeliveryPage(context, ref, order),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.text1,
-                        side: const BorderSide(color: AppColors.primary),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: shape,
-                      ),
-                      child: child,
-                    )
-                  : ElevatedButton(
-                      onPressed: () => _openDeliveryPage(context, ref, order),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: shape,
-                      ),
-                      child: child,
-                    ),
+    final buttonText = Text(buttonLabel);
+    return _actionGroup(
+      hint,
+      outlined
+          ? OutlinedButton(
+              onPressed: () => _openDeliveryPage(context, ref, order),
+              style: OutlinedButton.styleFrom(shape: _actionShape),
+              child: buttonText,
+            )
+          : FilledButton(
+              onPressed: () => _openDeliveryPage(context, ref, order),
+              style: _primaryActionStyle(),
+              child: buttonText,
             ),
-          ],
-        ),
-      ),
     );
   }
 
-  /// 联系对方底部栏（可附额外操作按钮，如未付款时的取消入口）
-  Widget _buildContactBar(BuildContext context, WidgetRef ref, Order order, bool isBuyer, String hint, {Widget? extra}) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(hint, style: const TextStyle(fontSize: 12, color: AppColors.text3)),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final inquiryId = order.inquiryId;
-                  if (inquiryId == null) {
-                    showAppToast(context, '该订单未关联询盘会话');
-                    return;
-                  }
-                  try {
-                    // 用询盘ID创建或获取 TRADE 类型会话
-                    final chatRepo = ref.read(chatRepositoryProvider);
-                    final session = await chatRepo.createTradeSession(inquiryId);
-                    if (context.mounted) {
-                      context.push(RoutePath.chatDetail(session.session.sessionId));
-                    }
-                  } catch (e) {
-                    if (context.mounted) showAppToast(context, '创建会话失败: $e');
-                  }
-                },
-                icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                label: Text('联系${isBuyer ? '卖方' : '买方'}'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.text1,
-                  side: const BorderSide(color: AppColors.primary),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-            ),
-            if (extra != null) ...[
-              const SizedBox(height: 8),
-              extra,
-            ],
-          ],
-        ),
+  Widget _buildContactAction(
+    BuildContext context,
+    WidgetRef ref,
+    Order order,
+    String hint,
+  ) {
+    return _actionGroup(
+      hint,
+      OutlinedButton.icon(
+        onPressed: () async {
+          final inquiryId = order.inquiryId;
+          if (inquiryId == null) {
+            showAppToast(context, '该订单未关联询盘会话');
+            return;
+          }
+          try {
+            final chatRepo = ref.read(chatRepositoryProvider);
+            final session = await chatRepo.createTradeSession(inquiryId);
+            if (context.mounted) {
+              context.push(RoutePath.chatDetail(session.session.sessionId));
+            }
+          } catch (e) {
+            if (context.mounted) showAppToast(context, '创建会话失败：$e');
+          }
+        },
+        icon: const Icon(Icons.chat_bubble_outline, size: 16),
+        label: const Text('联系买方'),
+        style: OutlinedButton.styleFrom(shape: _actionShape),
       ),
     );
   }
