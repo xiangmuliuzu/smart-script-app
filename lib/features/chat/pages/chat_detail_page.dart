@@ -57,10 +57,20 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
     _amountController.addListener(_onInputChanged);
     // 长连接 chat 帧到达即刷新消息并标记已读，页面停留时无需手动重进
     _realtimeSub = ref.read(realtimeSocketProvider).events.listen((event) {
-      if (!mounted || event.type != 'chat') return;
-      final sessionId = event.payload['sessionId'];
-      if (sessionId is! num || sessionId.toInt() != widget.sessionId) return;
+      if (!mounted) return;
+      // 重连补拉：断线期间积压的报价变化与消息不能靠下一轮手动重进兜底
+      if (event.type != 'chat' && event.type != 'reconnect') return;
+      if (event.type == 'chat') {
+        final sessionId = event.payload['sessionId'];
+        if (sessionId is! num || sessionId.toInt() != widget.sessionId) return;
+      }
       ref.invalidate(messagesProvider(widget.sessionId));
+      // 报价/议价/接受都随 [报价]/[议价]/[订单] 系统消息推 chat 帧，
+      // 顶部议价栏（latestQuoteProvider）必须同帧刷新，否则横幅停在旧状态
+      final inquiryId = _tradeContext?.inquiryId;
+      if (inquiryId != null) {
+        ref.invalidate(latestQuoteProvider(inquiryId));
+      }
       _markAsRead();
     });
     // 进入页面时标记已读
