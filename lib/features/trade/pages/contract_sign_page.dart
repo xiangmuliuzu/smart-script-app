@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,7 +11,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/providers/auth_providers.dart';
 import '../../../core/services/native_file_picker.dart';
+import '../../../core/services/realtime_socket.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
@@ -61,6 +64,12 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
   /// 上传件拖拽定位（提交签署时序列化为 placements JSON）
   List<Map<String, dynamic>> _placements = [];
 
+  /// 长连接订阅（对方修改/签署/状态变更实时弹窗与刷新）
+  StreamSubscription<RealtimeEvent>? _realtimeSub;
+
+  /// 条款编辑底部弹窗是否打开（收到对方修改帧时需先关闭再弹提示）
+  bool _editorOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -71,12 +80,98 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
     // ignore: prefer_const_constructors
     _webViewController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.disabled);
+    _realtimeSub =
+        ref.read(realtimeSocketProvider).events.listen(_onRealtimeEvent);
   }
 
   @override
   void dispose() {
+    _realtimeSub?.cancel();
     _signatureController.dispose();
     super.dispose();
+  }
+
+  /// 处理实时帧：只关心本订单/本合同的 contract 帧与重连补拉。
+  void _onRealtimeEvent(RealtimeEvent event) {
+    if (!mounted) return;
+    if (event.type == 'reconnect') {
+      // 断线期间可能错过 contract 帧，重连后强制刷新一次合同
+      _loadedOrderId = null;
+      ref.invalidate(contractByOrderProvider(widget.orderId));
+      return;
+    }
+    if (event.type != 'contract') return;
+    final contractId = (event.payload['contractId'] as num?)?.toInt();
+    final orderId = (event.payload['orderId'] as num?)?.toInt();
+    if (orderId != widget.orderId && contractId == null) return;
+    final action = event.payload['action'] as String?;
+    // 自己触发的变更（本人刚保存/签署/取消）只静默刷新，不打扰
+    final myId = ref.read(authControllerProvider).user?.userId;
+    final operatorId = (event.payload['operatorUserId'] as num?)?.toInt();
+    if (operatorId != null && operatorId == myId) {
+      _loadedOrderId = null;
+      ref.invalidate(contractByOrderProvider(widget.orderId));
+      return;
+    }
+    switch (action) {
+      case 'content_updated':
+        _onContentUpdated();
+      case 'signed_by_party':
+        _onPartySigned();
+      case 'completed':
+        _onContractCompleted();
+      case 'status_changed':
+        _showContractDialog('合同状态已变更', '该合同已被取消或归档，页面已刷新。');
+        _resetSignAndReload();
+      default:
+        _loadedOrderId = null;
+        ref.invalidate(contractByOrderProvider(widget.orderId));
+    }
+  }
+
+  /// 对方修改了合同内容：关闭编辑器、弹提示、清签名并重载最新正文。
+  void _onContentUpdated() {
+    if (_editorOpen && mounted) {
+      _editorOpen = false;
+      Navigator.of(context).pop();
+    }
+    _showContractDialog(
+      '合同内容已更新',
+      '对方刚刚修改了合同条款，你看到的内容已过期。页面已刷新为最新版本，请重新查看后再编辑或签署。',
+    );
+    _resetSignAndReload();
+  }
+
+  /// 对方完成签署：内容锁定，本方仍可继续签署剩余部分。
+  void _onPartySigned() {
+    _showContractDialog('对方已签署', '对方已完成签署，合同内容已锁定，不可再修改。请尽快完成你方签署。');
+    _loadedOrderId = null;
+    ref.invalidate(contractByOrderProvider(widget.orderId));
+  }
+
+  /// 双签完成：整份合同进入已完成视图。
+  void _onContractCompleted() {
+    _showContractDialog('合同签署完成', '双方均已完成签署，合同已生效。');
+    _loadedOrderId = null;
+    ref.invalidate(contractByOrderProvider(widget.orderId));
+  }
+
+  Future<void> _showContractDialog(String title, String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('我知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -369,6 +464,7 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
         contract.contractId,
         Uint8List.fromList(file.bytes),
         fileName: file.filename,
+        expectedVersion: contract.contentVersion,
       );
       if (mounted) {
         showAppToast(context, '合同 PDF 已上传，可拖拽定位签署');
@@ -417,7 +513,9 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
     );
     if (chosen == null) return;
     try {
-      await repo.switchContractToTemplate(contract.contractId, templateId: chosen.templateId);
+      await repo.switchContractToTemplate(contract.contractId,
+          templateId: chosen.templateId,
+          expectedVersion: contract.contentVersion);
       if (mounted) {
         showAppToast(context, '已切回平台模板');
         _resetSignAndReload();
@@ -451,6 +549,7 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
       return;
     }
     if (!mounted) return;
+    _editorOpen = true;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -464,6 +563,7 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
         repo: repo,
       ),
     );
+    _editorOpen = false;
     if (saved == true && mounted) {
       // 重新加载合同正文（HTML 随条款更新）
       _loadedOrderId = null;
@@ -914,6 +1014,7 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
         signatureImage: _signatureBytes,
         sealImage: sealBytes,
         placements: placementsJson,
+        expectedVersion: contract.contentVersion,
       );
 
       if (mounted) {
@@ -924,8 +1025,19 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
       }
     } catch (e) {
       if (mounted) {
-        showAppToast(context, '签署失败：$e');
-        setState(() => _submitting = false);
+        final msg = '$e';
+        if (msg.contains('已被对方修改')) {
+          // 所见非所签冲突：对方在你阅读期间改了条款，刷新后重看再签
+          setState(() => _submitting = false);
+          _showContractDialog(
+            '合同内容有更新',
+            '对方已修改合同条款，你看到的不是最新版本。页面已刷新，请重新查看后再签署。',
+          );
+          _resetSignAndReload();
+        } else {
+          showAppToast(context, '签署失败：$msg');
+          setState(() => _submitting = false);
+        }
       }
     }
   }
@@ -1408,6 +1520,7 @@ class _ContractContentEditorSheetState
         widget.contract.contractId,
         templateId: _templateId,
         clausesText: text,
+        expectedVersion: widget.contract.contentVersion,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {

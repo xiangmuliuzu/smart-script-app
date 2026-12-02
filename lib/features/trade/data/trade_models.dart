@@ -500,6 +500,7 @@ class ContractDetail {
   final String? workTitle;
   final String? licenseType;
   final String? createdAt;
+  final int? contentVersion; // 正文内容版本（内容修改类写操作递增），用于 if-match 与所见非所签防护
 
   const ContractDetail({
     required this.contractId,
@@ -532,6 +533,7 @@ class ContractDetail {
     this.workTitle,
     this.licenseType,
     this.createdAt,
+    this.contentVersion,
   });
 
   factory ContractDetail.fromJson(Map<String, dynamic> json) {
@@ -570,6 +572,7 @@ class ContractDetail {
       workTitle: json['workTitle'] as String?,
       licenseType: json['licenseType'] as String?,
       createdAt: json['createdAt'] as String?,
+      contentVersion: (json['contentVersion'] as num?)?.toInt(),
     );
   }
 

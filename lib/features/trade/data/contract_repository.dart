@@ -56,12 +56,14 @@ class ContractRepository {
   /// [signatureImage] 手写签名图片 PNG 字节（可选）。
   /// [sealImage] 印章图片 PNG 字节（可选）。
   /// [placements] 上传件签章定位 JSON 数组字符串（source_type=uploaded 时必传）。
+  /// [expectedVersion] 签署人所见内容版本；对方已修改条款时后端拒绝（所见非所签防护）。
   /// 至少传一项签名或印章。
   Future<ContractDetail> signContract(
     int contractId, {
     Uint8List? signatureImage,
     Uint8List? sealImage,
     String? placements,
+    int? expectedVersion,
   }) async {
     final formData = FormData.fromMap({
       if (signatureImage != null)
@@ -75,6 +77,7 @@ class ContractRepository {
           filename: 'seal_${DateTime.now().millisecondsSinceEpoch}.png',
         ),
       if (placements != null && placements.isNotEmpty) 'placements': placements,
+      if (expectedVersion != null) 'expectedVersion': '$expectedVersion',
     });
 
     final data = await _api.upload<Map<String, dynamic>>(
@@ -108,10 +111,15 @@ class ContractRepository {
     int contractId, {
     required String templateId,
     required String clausesText,
+    int? expectedVersion,
   }) async {
     final data = await _api.put<Map<String, dynamic>>(
       ApiEndpoints.appContractContent(contractId),
-      data: {'templateId': templateId, 'clausesText': clausesText},
+      data: {
+        'templateId': templateId,
+        'clausesText': clausesText,
+        if (expectedVersion != null) 'expectedVersion': '$expectedVersion',
+      },
       parser: _mapParser,
     );
     if (data == null || data.isEmpty) throw ApiException('保存合同内容失败');
@@ -125,9 +133,11 @@ class ContractRepository {
     int contractId,
     Uint8List pdfBytes, {
     String fileName = 'contract.pdf',
+    int? expectedVersion,
   }) async {
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(pdfBytes, filename: fileName),
+      if (expectedVersion != null) 'expectedVersion': '$expectedVersion',
     });
     final data = await _api.upload<Map<String, dynamic>>(
       ApiEndpoints.appContractSourcePdf(contractId),
@@ -142,10 +152,14 @@ class ContractRepository {
   Future<ContractDetail> switchContractToTemplate(
     int contractId, {
     required String templateId,
+    int? expectedVersion,
   }) async {
     final data = await _api.put<Map<String, dynamic>>(
       ApiEndpoints.appContractSourcePdfOff(contractId),
-      data: {'templateId': templateId},
+      data: {
+        'templateId': templateId,
+        if (expectedVersion != null) 'expectedVersion': '$expectedVersion',
+      },
       parser: _mapParser,
     );
     if (data == null || data.isEmpty) throw ApiException('切回模板失败');
