@@ -328,10 +328,10 @@ class _Header extends StatelessWidget {
                         height: 1.25,
                       ),
                     ),
-                    // 价格居中承接标题与作者行；标签已移入下方「作品简介」。
+                    // 价格居中承接标题与作者行；三档定价时展示最低价 + 「起」。
                     const SizedBox(height: 14),
                     Text(
-                      work.priceLabel,
+                      work.detailPriceLabel,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,

@@ -34,6 +34,12 @@ double _decimal(dynamic value) {
   return double.tryParse(value?.toString() ?? '') ?? 0;
 }
 
+double? _decimalOrNull(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value == null || value.toString().isEmpty) return null;
+  return double.tryParse(value.toString());
+}
+
 /// 标签数组解析：非数组或元素非对象时按空集合处理，页面无需判空。
 List<TagItem> _tags(dynamic value) {
   if (value is! List) return const <TagItem>[];
@@ -116,6 +122,9 @@ class BookItem {
     this.summary = '',
     this.copyrightRegistrationStatus,
     this.price = 0,
+    this.priceNonExclusive,
+    this.priceExclusive,
+    this.priceAdaptation,
     this.tradeEnabled = false,
     this.wordCount = 0,
     this.episodeCount = 0,
@@ -164,6 +173,11 @@ class BookItem {
         _ => null,
       };
   final double price;
+
+  /// 三档授权价格（作者未设置时为空，旧数据回退 [price]）。
+  final double? priceNonExclusive;
+  final double? priceExclusive;
+  final double? priceAdaptation;
   final bool tradeEnabled;
   final int wordCount;
   final int episodeCount;
@@ -202,6 +216,37 @@ class BookItem {
   /// 价格展示文案：免费作品不展示金额。
   String get priceLabel => isFree ? '免费' : '¥${price.toStringAsFixed(2)}';
 
+  /// 三档授权价格是否齐全。
+  bool get hasTierPricing =>
+      priceNonExclusive != null && priceExclusive != null && priceAdaptation != null;
+
+  /// 三档中的最低价；未配置三档时为 null。
+  double? get minTierPrice {
+    if (!hasTierPricing) return null;
+    return [priceNonExclusive!, priceExclusive!, priceAdaptation!]
+        .reduce((a, b) => a < b ? a : b);
+  }
+
+  /// 指定授权方式的底价（询盘页按类型展示）。
+  double? priceForLicenseType(String? licenseType) => switch (licenseType) {
+        'non_exclusive' => priceNonExclusive,
+        'exclusive' => priceExclusive,
+        'adaptation' => priceAdaptation,
+        _ => null,
+      };
+
+  /// 金额文案：整数不带小数，其余保留两位。
+  static String formatYuan(double value) =>
+      value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+
+  /// 详情页价格文案：三档齐全时展示最低价「¥400 起」，否则沿用单价格式。
+  String get detailPriceLabel {
+    if (isFree) return '免费';
+    final min = minTierPrice;
+    if (min == null) return priceLabel;
+    return '¥${formatYuan(min)} 起';
+  }
+
   /// 阅读进度文案；未产生进度（无 lastReadChapterId）时为 null，页面据此隐藏该行。
   String? get readingProgressLabel {
     if (lastReadChapterId == null) return null;
@@ -225,6 +270,9 @@ class BookItem {
         summary: _text(json['summary']),
         copyrightRegistrationStatus: json['copyrightRegistrationStatus'] as String?,
         price: _decimal(json['price']),
+        priceNonExclusive: _decimalOrNull(json['priceNonExclusive']),
+        priceExclusive: _decimalOrNull(json['priceExclusive']),
+        priceAdaptation: _decimalOrNull(json['priceAdaptation']),
         tradeEnabled: _flag(json['tradeEnabled']),
         wordCount: _int(json['wordCount']),
         episodeCount: _int(json['episodeCount']),

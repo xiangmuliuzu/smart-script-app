@@ -1,9 +1,11 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/services/native_file_picker.dart';
 import '../../../core/router/route_paths.dart';
@@ -312,7 +314,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
         _buildSegmented(),
         const SizedBox(height: 14),
         if (_slotType == 'banner') ...[
-          const _SectionTitle('轮播素材（16:9，审核通过后到点自动展示）'),
+          const _SectionTitle('轮播素材（2.2:1～2.3:1 宽幅，审核通过后到点自动展示）'),
           const SizedBox(height: 8),
           _buildMaterialCard(),
           const SizedBox(height: 14),
@@ -457,7 +459,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
                           ),
                           SizedBox(height: 6),
                           Text(
-                            '上传 16:9 轮播素材',
+                            '上传 2.2:1～2.3:1 宽幅素材',
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.text3,
@@ -465,7 +467,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
                           ),
                           SizedBox(height: 2),
                           Text(
-                            '建议 1920×1080，JPG/PNG',
+                            '如 1800×800，JPG/PNG',
                             style: TextStyle(
                               fontSize: 9.5,
                               color: AppColors.text3,
@@ -476,25 +478,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
               )
             : Stack(
                 children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Image.network(
-                      AppConfig.resolveAssetUrl(_materialUrl),
-                      fit: BoxFit.cover,
-                      cacheWidth: 1080,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: AppColors.fill,
-                        alignment: Alignment.center,
-                        child: const Text(
-                          '素材预览失败',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.text3,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  BannerMaterialPreview(url: _materialUrl),
                   Positioned(
                     right: 8,
                     top: 8,
@@ -546,6 +530,21 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
         showAppToast(context, '素材不能超过 5MB，请压缩后重试');
         return;
       }
+      final ratio = await _readImageAspectRatio(picked.bytes);
+      if (!mounted) return;
+      if (ratio == null) {
+        showAppToast(context, '无法读取图片尺寸，请重新选择');
+        return;
+      }
+      if (ratio < BannerMaterialPreview.minAspectRatio ||
+          ratio > BannerMaterialPreview.maxAspectRatio) {
+        showAppToast(
+          context,
+          '轮播素材需为 2.2:1～2.3:1 宽幅（如 1800×800），当前约 '
+          '${ratio.toStringAsFixed(2)}:1',
+        );
+        return;
+      }
       setState(() => _uploadingMaterial = true);
       final url = await ref
           .read(promotionRepositoryProvider)
@@ -567,6 +566,24 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
                 ? error.message
                 : '素材上传失败，请稍后重试',
       );
+    }
+  }
+
+  /// 读取图片真实宽高比；解码失败返回 null。
+  Future<double?> _readImageAspectRatio(List<int> bytes) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(Uint8List.fromList(bytes));
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      if (image.width == 0 || image.height == 0) return null;
+      return image.width / image.height;
+    } catch (_) {
+      return null;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
     }
   }
 
@@ -862,25 +879,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
                     padding: const EdgeInsets.only(top: 8),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: Image.network(
-                          AppConfig.resolveAssetUrl(_materialUrl),
-                          fit: BoxFit.cover,
-                          cacheWidth: 1080,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: AppColors.fill,
-                            alignment: Alignment.center,
-                            child: const Text(
-                              '素材预览失败',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppColors.text3,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: BannerMaterialPreview(url: _materialUrl),
                     ),
                   ),
               ],
