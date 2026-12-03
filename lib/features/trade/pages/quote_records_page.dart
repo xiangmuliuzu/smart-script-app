@@ -9,7 +9,7 @@ import '../data/trade_providers.dart';
 ///
 /// 仅展示某询盘下的全部报价/议价历史，不提供操作入口。
 /// 报价/议价操作统一在交易会话的议价卡片中完成。
-class QuoteRecordsPage extends ConsumerWidget {
+class QuoteRecordsPage extends ConsumerStatefulWidget {
   const QuoteRecordsPage({
     super.key,
     required this.inquiryId,
@@ -20,12 +20,23 @@ class QuoteRecordsPage extends ConsumerWidget {
   final String? workTitle;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final quotesAsync = ref.watch(appQuoteListProvider(inquiryId));
+  ConsumerState<QuoteRecordsPage> createState() => _QuoteRecordsPageState();
+}
+
+class _QuoteRecordsPageState extends ConsumerState<QuoteRecordsPage> {
+  static const _pageSize = 10;
+  int _page = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = appQuoteListProvider(
+        (inquiryId: widget.inquiryId, page: _page, pageSize: _pageSize));
+    final quotesAsync = ref.watch(provider);
+    final workTitle = widget.workTitle;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(workTitle != null && workTitle!.isNotEmpty
+        title: Text(workTitle != null && workTitle.isNotEmpty
             ? '报价记录 - $workTitle'
             : '报价记录'),
         backgroundColor: Colors.white,
@@ -34,8 +45,29 @@ class QuoteRecordsPage extends ConsumerWidget {
       ),
       body: quotesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('加载失败: $e')),
-        data: (quotes) => _buildList(quotes),
+        error: (_, __) => Center(
+            child: TextButton(
+                onPressed: () => ref.invalidate(provider),
+                child: const Text('加载失败，点击重试'))),
+        data: (quotes) => Column(children: [
+          Expanded(child: _buildList(quotes.list)),
+          if (_page > 1 || _page * _pageSize < quotes.total)
+            SafeArea(
+                top: false,
+                child:
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  TextButton(
+                      onPressed:
+                          _page > 1 ? () => setState(() => _page--) : null,
+                      child: const Text('上一页')),
+                  Text('第 $_page 页'),
+                  TextButton(
+                      onPressed: _page * _pageSize < quotes.total
+                          ? () => setState(() => _page++)
+                          : null,
+                      child: const Text('下一页')),
+                ])),
+        ]),
       ),
     );
   }
@@ -48,21 +80,18 @@ class QuoteRecordsPage extends ConsumerWidget {
           children: [
             Icon(Icons.receipt_long, size: 48, color: AppColors.text3),
             SizedBox(height: 12),
-            Text('暂无报价记录', style: TextStyle(fontSize: 15, color: AppColors.text3)),
+            Text('暂无报价记录',
+                style: TextStyle(fontSize: 15, color: AppColors.text3)),
           ],
         ),
       );
     }
 
-    // 按时间倒序
-    final sorted = List<Quote>.from(quotes)
-      ..sort((a, b) => (b.createdAt ?? DateTime(2000)).compareTo(a.createdAt ?? DateTime(2000)));
-
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: sorted.length,
+      itemCount: quotes.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, index) => _buildQuoteCard(sorted[index]),
+      itemBuilder: (context, index) => _buildQuoteCard(quotes[index]),
     );
   }
 

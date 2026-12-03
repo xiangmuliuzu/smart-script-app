@@ -14,6 +14,8 @@ import 'package:script_app/features/ai/data/ai_models.dart';
 import 'package:script_app/features/ai/data/ai_providers.dart';
 import 'package:script_app/features/ai/data/ai_repository.dart';
 import 'package:script_app/features/ai/widgets/ai_inline_panel.dart';
+import 'package:script_app/features/create/data/author_work_models.dart';
+import 'package:script_app/features/create/data/author_work_providers.dart';
 import 'package:script_app/features/create/pages/chapter_write_page.dart';
 
 import '../support/scripted_api.dart';
@@ -285,12 +287,18 @@ Widget _wrapPanel(
   required ValueChanged<String> onInsert,
   int workId = 0,
   int? chapterId,
+  List<AuthorChapterItem> chapters = const [],
   String Function()? chapterTitle,
   String Function()? currentContent,
   String Function()? previousChapter,
 }) {
   return ProviderScope(
-    overrides: [aiRepositoryProvider.overrideWithValue(fake)],
+    overrides: [
+      aiRepositoryProvider.overrideWithValue(fake),
+      if (workId > 0)
+        authorWorkCatalogProvider(workId).overrideWith((ref) async =>
+            AuthorWorkDetail(work: AuthorWorkItem(workId: workId), chapters: chapters)),
+    ],
     child: MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
@@ -375,6 +383,7 @@ void main() {
         fake,
         onInsert: (_) {},
         workId: 96,
+        chapters: const [AuthorChapterItem(chapterId: 14, chapterNo: 4)],
         chapterTitle: () => '第2集：旧照片',
         currentContent: () => '他推开门。',
         previousChapter: () => '上一集结尾，铜铃响了。',
@@ -392,8 +401,7 @@ void main() {
       expect(prompt, contains('本集出场人物：\n顾守山 45 岁'));
       expect(prompt, contains('伏笔（埋在哪集/是否回收）：\n第3集铜铃——第9集已回收'));
       expect(prompt, contains('你的要求：\n写重逢'));
-      // 本机无大纲、详情无章节时从第 1 集起写，本次新增 3 集。
-      expect(prompt, contains('请只输出第1集起、连续 3 集的分集事件卡'));
+      expect(prompt, contains('请只输出第5集起、连续 3 集的分集事件卡'));
     });
 
     testWidgets('润色 tab：选风格后生成并插入', (tester) async {

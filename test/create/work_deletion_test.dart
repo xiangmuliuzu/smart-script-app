@@ -104,7 +104,7 @@ void main() {
 
   testWidgets('向绑定手机号发码，验证成功后返回作品列表并刷新', (tester) async {
     final api = ScriptedApi();
-    api.reply('/users/me/works', Envelope.ok([_work]));
+    api.reply('/users/me/works', Envelope.ok({'total': 1, 'list': [_work]}));
     api.reply(
         '/content/works/7/delete-code',
         Envelope.ok({
@@ -117,7 +117,7 @@ void main() {
     final container = ProviderScope.containerOf(
         tester.element(find.byType(WorkSettingsTab)),
         listen: false);
-    final subscription = container.listen(myWorksProvider('all'), (_, __) {});
+    final subscription = container.listen(myWorksPageProvider((status: 'all', page: 1, pageSize: 12)), (_, __) {});
     addTearDown(subscription.close);
     await tester.pumpAndSettle();
     expect(api.countOf('/users/me/works'), 1);

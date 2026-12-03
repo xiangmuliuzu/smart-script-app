@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/app_toast.dart';
-import '../data/author_work_models.dart';
-import '../data/author_work_providers.dart';
+import 'author_work_picker.dart';
 
 /// 「开始创作」方式选择底部弹层（作品列表「新建」与底部导航「创作」共用）。
 ///
@@ -58,47 +55,8 @@ Future<String?> showCreateChoice(BuildContext context) {
 ///
 /// 分镜必须挂到已有作品的一个章节上（后端分镜目录按作品 + 章节存储），
 /// 因此底部导航「创作」与「我的作品」新建入口共用这一套「先选作品」流程。
-Future<void> pickWorkForStoryboard(BuildContext context, WidgetRef ref) async {
-  List<AuthorWorkItem> works;
-  try {
-    works = await ref.read(myWorksProvider('all').future);
-  } catch (_) {
-    if (context.mounted) showAppToast(context, '作品列表加载失败，请稍后重试');
-    return;
-  }
-  if (!context.mounted) return;
-  if (works.isEmpty) {
-    showAppToast(context, '还没有作品，先创建一部作品再为它创作分镜');
-    return;
-  }
-  final picked = await showModalBottomSheet<AuthorWorkItem>(
-    context: context,
-    backgroundColor: AppColors.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.r)),
-    ),
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(8, 4, 8, 10),
-            child: Text('选择作品',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          ),
-          for (final work in works)
-            ListTile(
-              title: Text(work.title.isEmpty ? '未命名作品' : work.title,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${work.statusLabel} · ${work.wordCount} 字'),
-              onTap: () => Navigator.of(sheetContext).pop(work),
-            ),
-        ],
-      ),
-    ),
-  );
+Future<void> pickWorkForStoryboard(BuildContext context) async {
+  final picked = await showAuthorWorkPicker(context, status: 'draft,published,revision,rejected');
   if (picked == null || !context.mounted) return;
   context.push(RoutePath.aiStoryboardUrl(workId: picked.workId));
 }

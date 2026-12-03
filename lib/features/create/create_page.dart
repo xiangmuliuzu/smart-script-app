@@ -40,8 +40,10 @@ class _CreatePageState extends ConsumerState<CreatePage> {
 
   /// 网格列数（三列，同屏作品数更多）。
   static const int _columns = 3;
+  static const int _pageSize = 12;
 
   String _status = 'all';
+  int _pages = 1;
 
   /// 新建入口：AI 创作走 v3 资料流程，创作分镜需要先选作品，自己编辑走新建作品表单。
   Future<void> _showStartChoice(BuildContext context) async {
@@ -53,7 +55,7 @@ class _CreatePageState extends ConsumerState<CreatePage> {
       case 'storyboard':
         // 分镜必须挂到已有作品的一个章节上（后端分镜目录按作品 + 章节存储），
         // 因此先让作者挑一部作品，再进入 AI 分镜页（与底部导航「创作」共用）。
-        await pickWorkForStoryboard(context, ref);
+        await pickWorkForStoryboard(context);
       default:
         context.push(RoutePath.workUpload);
     }
@@ -69,10 +71,6 @@ class _CreatePageState extends ConsumerState<CreatePage> {
     final authStatus = auth.status;
     final canCreate = auth.user?.authorCapability == true;
     final loggedIn = authStatus == AuthStatus.authenticated;
-    // 未登录或未开通能力时不请求作者作品列表。
-    final worksAsync =
-        loggedIn && canCreate ? ref.watch(myWorksProvider(_status)) : null;
-
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -116,19 +114,32 @@ class _CreatePageState extends ConsumerState<CreatePage> {
                   _FilterBar(
                     filters: _filters,
                     selected: _status,
-                    onChanged: (value) => setState(() => _status = value),
+                    onChanged: (value) {
+                      if (value == _status) return;
+                      setState(() {
+                        _status = value;
+                        _pages = 1;
+                      });
+                    },
                   ),
                   Expanded(
-                    child: worksAsync!.when(
-                      loading: () => const LoadingView(message: '加载中'),
-                      error: (error, _) => ErrorView(
-                        message: error is ApiException
-                            ? error.message
-                            : '加载失败，请稍后重试',
-                        onRetry: () => ref.invalidate(myWorksProvider(_status)),
-                      ),
-                      data: _buildGrid,
-                    ),
+                    child: ref
+                        .watch(myWorksPageProvider(
+                            (status: _status, page: 1, pageSize: _pageSize)))
+                        .when(
+                          loading: () => const LoadingView(message: '加载中'),
+                          error: (error, _) => ErrorView(
+                            message: error is ApiException
+                                ? error.message
+                                : '加载失败，请稍后重试',
+                            onRetry: () => ref.invalidate(myWorksPageProvider((
+                              status: _status,
+                              page: 1,
+                              pageSize: _pageSize
+                            ))),
+                          ),
+                          data: (page) => _buildGrid(page.list, page.total),
+                        ),
                   ),
                 ],
               ),
@@ -138,12 +149,48 @@ class _CreatePageState extends ConsumerState<CreatePage> {
     );
   }
 
-  Widget _buildGrid(List<AuthorWorkItem> works) {
-    if (works.isEmpty) {
+  Widget _buildGrid(List<AuthorWorkItem> firstPage, int total) {
+    if (firstPage.isEmpty) {
       return const _EmptyWorks();
     }
+    final works = {for (final work in firstPage) work.workId: work};
+    var loading = false;
+    var failed = false;
+    var hasMore = works.length < total;
+    for (var page = 2; page <= _pages && hasMore; page++) {
+      final next = ref.watch(myWorksPageProvider(
+          (status: _status, page: page, pageSize: _pageSize)));
+      loading = next.isLoading;
+      failed = next.hasError;
+      final rows = next.valueOrNull?.list;
+      if (rows == null) break;
+      for (final work in rows) {
+        works[work.workId] = work;
+      }
+      hasMore = rows.isNotEmpty && works.length < total;
+    }
+    final cards = works.values.toList();
+    void loadMore() {
+      if (loading || !hasMore) return;
+      if (failed) {
+        ref.invalidate(myWorksPageProvider(
+            (status: _status, page: _pages, pageSize: _pageSize)));
+      } else {
+        setState(() => _pages++);
+        loading = true;
+      }
+    }
+
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(myWorksProvider(_status)),
+      onRefresh: () async {
+        setState(() => _pages = 1);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        ref.invalidate(myWorksPageProvider);
+        await ref.read(
+            myWorksPageProvider((status: _status, page: 1, pageSize: _pageSize))
+                .future);
+      },
       child: LayoutBuilder(
         builder: (context, constraints) {
           // 列宽由可用宽度均分：去掉网格左右内边距（12*2）与列间距（8*(列数-1)）。
@@ -151,27 +198,53 @@ class _CreatePageState extends ConsumerState<CreatePage> {
               (constraints.maxWidth - 24 - 8 * (_columns - 1)) / _columns;
           // 封面按海报原始比例（3:4）定高，避免 BoxFit.cover 裁掉海报上下内容。
           final itemHeight = itemWidth / _kCoverAspect + _kCardTextHeight;
-          return GridView.builder(
-            padding: const EdgeInsets.all(12),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: _columns,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 10,
-              mainAxisExtent: itemHeight,
-            ),
-            itemCount: works.length,
-            itemBuilder: (context, index) {
-              final work = works[index];
-              return _WorkCard(
-                work: work,
-                onTap: () => context.push(
-                  RoutePath.workWorkspaceUrl(
-                    workId: work.workId,
-                    title: work.title,
+          return NotificationListener<ScrollUpdateNotification>(
+            onNotification: (notification) {
+              if (!failed && notification.metrics.extentAfter < 160) loadMore();
+              return false;
+            },
+            child: CustomScrollView(
+              key: ValueKey(_status),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.all(12),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: _columns,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: itemHeight,
+                    ),
+                    itemCount: cards.length,
+                    itemBuilder: (context, index) {
+                      final work = cards[index];
+                      return _WorkCard(
+                        work: work,
+                        onTap: () => context.push(RoutePath.workWorkspaceUrl(
+                          workId: work.workId,
+                          title: work.title,
+                        )),
+                      );
+                    },
                   ),
                 ),
-              );
-            },
+                if (hasMore)
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: loading
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: CircularProgressIndicator(),
+                            )
+                          : TextButton(
+                              onPressed: loadMore,
+                              child: Text(failed ? '加载失败，点击重试' : '加载更多'),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),

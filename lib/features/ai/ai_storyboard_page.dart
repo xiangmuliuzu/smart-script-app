@@ -13,6 +13,7 @@ import 'widgets/ai_model_selector.dart';
 import 'widgets/ai_skill_selector.dart';
 import '../create/data/author_work_models.dart';
 import '../create/data/author_work_providers.dart';
+import '../create/widgets/author_work_picker.dart';
 import '../bookstore/data/content_providers.dart';
 import '../../shared/widgets/common_views.dart';
 
@@ -42,6 +43,8 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
   int? _selectedWorkId;
   String? _selectedChapterTitle;
   bool _prefilled = false;
+  bool _chapterLoading = false;
+  int _chapterRequest = 0;
 
   bool _loading = false;
   AiWriteResult? _result;
@@ -55,13 +58,25 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
     _selectedWorkId = widget.workId;
   }
 
-  void _selectChapter(AuthorChapterItem? chapter) {
-    _selectedChapterTitle = chapter?.chapterTitle.trim();
-    final text = _chapterText(chapter?.content ?? '');
-    _script.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+  Future<void> _selectChapter(AuthorChapterItem? chapter) async {
+    final run = ++_chapterRequest;
+    final workId = _selectedWorkId;
+    setState(() {
+      _selectedChapterTitle = chapter?.chapterTitle.trim();
+      _chapterLoading = chapter != null && workId != null;
+      _script.clear();
+    });
+    if (chapter == null || workId == null) return;
+    try {
+      final detail = await ref.read(authorWorkRepositoryProvider).getChapter(workId, chapter.chapterId);
+      if (!mounted || run != _chapterRequest) return;
+      final text = _chapterText(detail.content);
+      _script.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    } catch (_) {
+      if (mounted && run == _chapterRequest) showAppToast(context, '章节正文加载失败，可重新选择章节');
+    } finally {
+      if (mounted && run == _chapterRequest) setState(() => _chapterLoading = false);
+    }
   }
 
   @override
@@ -71,7 +86,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
   }
 
   Future<void> _generate() async {
-    if (_loading) return;
+    if (_loading || _chapterLoading) return;
     if (_script.text.trim().isEmpty) {
       showAppToast(context, '请先填写或粘贴剧本文本');
       return;
@@ -85,7 +100,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
     final targetTitle = _selectedChapterTitle;
     if (targetWorkId != null) {
       final detail =
-          ref.read(authorWorkDetailProvider(targetWorkId)).valueOrNull;
+          ref.read(authorWorkCatalogProvider(targetWorkId)).valueOrNull;
       if (detail == null || !detail.work.editable) {
         showAppToast(context, '作品暂不可编辑，请刷新作品状态后重试');
         return;
@@ -188,18 +203,16 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
     final boundWorkId = widget.workId;
     final workAsync = _selectedWorkId == null
         ? null
-        : ref.watch(authorWorkDetailProvider(_selectedWorkId!));
+        : ref.watch(authorWorkCatalogProvider(_selectedWorkId!));
     final selectedDetail = workAsync?.valueOrNull;
-    final works = boundWorkId == null
-        ? ref.watch(myWorksProvider('all')).valueOrNull ??
-            const <AuthorWorkItem>[]
-        : [if (selectedDetail != null) selectedDetail.work];
     final chapters = selectedDetail?.chapters ?? const <AuthorChapterItem>[];
     if (!_prefilled && widget.chapterId != null && selectedDetail != null) {
       _prefilled = true;
       for (final chapter in chapters) {
         if (chapter.chapterId == widget.chapterId) {
-          _selectChapter(chapter);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _selectChapter(chapter);
+          });
           break;
         }
       }
@@ -216,7 +229,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
               ? ErrorView(
                   message: '作品信息加载失败，请重试',
                   onRetry: () =>
-                      ref.invalidate(authorWorkDetailProvider(boundWorkId)),
+                      ref.invalidate(authorWorkCatalogProvider(boundWorkId)),
                 )
               : const LoadingView(message: '正在读取作品章节'))
           : boundWorkId != null && selectedDetail?.work.editable == false
@@ -228,23 +241,25 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
                       script: _script,
                       styles: _styles,
                       selectedStyle: _selectedStyle,
-                      loading: _loading,
+                      loading: _loading || _chapterLoading,
                       lockWork: boundWorkId != null,
                       selectedSkillId: _skillId,
                       onSkillChanged: (value) =>
                           setState(() => _skillId = value),
                       selectedModel: _model,
                       onModelChanged: (value) => setState(() => _model = value),
-                      works: works,
+                      workTitle: selectedDetail?.work.title,
                       selectedWorkId: _selectedWorkId,
                       onWorkChanged: (value) => setState(() {
+                        ++_chapterRequest;
+                        _chapterLoading = false;
                         _selectedWorkId = value;
                         _selectedChapterTitle = null;
                         _script.clear();
                       }),
                       chapters: chapters,
                       selectedChapterTitle: _selectedChapterTitle,
-                      onChapterChanged: (value) => setState(() {
+                      onChapterChanged: (value) {
                         AuthorChapterItem? chapter;
                         for (final item in chapters) {
                           if (item.chapterTitle.trim() == value) {
@@ -253,7 +268,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
                           }
                         }
                         _selectChapter(chapter);
-                      }),
+                      },
                       onSelectStyle: (style) => setState(() => _selectedStyle =
                           (_selectedStyle == style ? null : style)),
                       onGenerate: _generate,
@@ -337,7 +352,7 @@ class _InputCard extends StatelessWidget {
     required this.onSkillChanged,
     required this.selectedModel,
     required this.onModelChanged,
-    required this.works,
+    required this.workTitle,
     required this.selectedWorkId,
     required this.onWorkChanged,
     required this.chapters,
@@ -356,7 +371,7 @@ class _InputCard extends StatelessWidget {
   final ValueChanged<int?> onSkillChanged;
   final String? selectedModel;
   final ValueChanged<String?> onModelChanged;
-  final List<AuthorWorkItem> works;
+  final String? workTitle;
   final int? selectedWorkId;
   final ValueChanged<int?> onWorkChanged;
   final List<AuthorChapterItem> chapters;
@@ -385,28 +400,24 @@ class _InputCard extends StatelessWidget {
           TextField(
             controller: script,
             maxLines: 8,
+            readOnly: loading,
             decoration: _inputDecoration(selectedChapterTitle == null
                 ? '选择作品和章节后自动带入正文，也可直接填写'
                 : '已带入《$selectedChapterTitle》的章节正文'),
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField<int?>(
-            value: selectedWorkId,
-            decoration:
-                _inputDecoration('选择作品（选填）').copyWith(labelText: '保存到作品分镜目录'),
-            items: <DropdownMenuItem<int?>>[
-              const DropdownMenuItem<int?>(
-                  value: null, child: Text('仅保留在 AI 使用记录')),
-              ...works.where((work) => work.status != 'reviewing').map(
-                    (work) => DropdownMenuItem<int?>(
-                      value: work.workId,
-                      child: Text(work.title.isEmpty ? '未命名作品' : work.title,
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
-            ],
-            onChanged: loading || lockWork ? null : onWorkChanged,
-          ),
+          const _Label(text: '保存到作品分镜目录'),
+          Row(children: [
+            Expanded(child: OutlinedButton(
+              onPressed: loading || lockWork ? null : () async {
+                final work = await showAuthorWorkPicker(context, status: 'draft,published,revision,rejected');
+                if (context.mounted && work != null) onWorkChanged(work.workId);
+              },
+              child: Text(workTitle ?? '选择作品（选填）', maxLines: 1, overflow: TextOverflow.ellipsis),
+            )),
+            if (!lockWork && selectedWorkId != null)
+              IconButton(tooltip: '仅保留在 AI 使用记录', onPressed: loading ? null : () => onWorkChanged(null), icon: const Icon(Icons.clear)),
+          ]),
           const SizedBox(height: 16),
           if (selectedWorkId != null)
             DropdownButtonFormField<String>(

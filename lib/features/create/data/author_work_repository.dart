@@ -1,6 +1,7 @@
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../user_center/data/paged_data.dart';
 import 'author_work_models.dart';
 import 'work_character_models.dart';
 import 'work_gen_job_models.dart';
@@ -20,27 +21,49 @@ class AuthorWorkRepository {
 
   final ApiClient _api;
 
-  /// 我的作品列表（A 套 GET /users/me/works）。
-  ///
-  /// [status] 取 all/draft/reviewing/revision/rejected/published；
-  /// 传 null 或 all 时后端返回全部。列表不分页。
-  Future<List<AuthorWorkItem>> listWorks({String? status}) async {
-    final data = await _api.get<List<dynamic>>(
+  Future<PagedData<AuthorWorkItem>> pageWorks({
+    required String status,
+    required int page,
+    int pageSize = 12,
+    String? keyword,
+    String? shelfStatus,
+  }) async {
+    final data = await _api.get<Map<String, dynamic>>(
       ApiEndpoints.authorWorks,
-      query: (status == null || status == 'all') ? null : {'status': status},
-      parser: _listParser,
+      query: {
+        'status': status,
+        'pageNum': page,
+        'pageSize': pageSize,
+        if (keyword != null && keyword.isNotEmpty) 'keyword': keyword,
+        if (shelfStatus != null) 'shelfStatus': shelfStatus,
+      },
+      parser: _mapParser,
     );
-    return _mapItems(data, AuthorWorkItem.fromJson);
+    return PagedData.parse(data ?? {}, AuthorWorkItem.fromJson);
   }
 
   /// 作品详情（含章节目录与最近审核意见；A 套一次拿全）。
-  Future<AuthorWorkDetail> workDetail(int workId) async {
+  Future<AuthorWorkDetail> workDetail(int workId,
+      {bool includeChapterContent = true, int? editorChapterId}) async {
     final data = await _api.get<Map<String, dynamic>>(
       ApiEndpoints.authorWorkById(workId),
+      query: {
+        if (!includeChapterContent) 'includeChapterContent': false,
+        if (editorChapterId != null) 'editorChapterId': editorChapterId,
+      },
       parser: _mapParser,
     );
     if (data == null || data.isEmpty) throw ApiException('获取作品详情失败');
     return AuthorWorkDetail.fromJson(data);
+  }
+
+  Future<AuthorChapterItem> getChapter(int workId, int chapterId) async {
+    final data = await _api.get<Map<String, dynamic>>(
+      ApiEndpoints.authorWorkChapterUpdate(workId, chapterId),
+      parser: _mapParser,
+    );
+    if (data == null || data.isEmpty) throw ApiException('获取章节正文失败');
+    return AuthorChapterItem.fromJson(data);
   }
 
   /// 修改作品基本信息（标题 / 简介 / 封面 / 标签）。

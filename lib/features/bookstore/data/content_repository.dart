@@ -106,10 +106,18 @@ class ContentRepository {
   }
 
   /// 作品分镜目录；与章节目录同级展示。服务端按审核状态和试读权限返回 readable。
-  Future<List<Map<String, dynamic>>> listWorkStoryboards(int workId) async {
+  Future<List<Map<String, dynamic>>> listWorkStoryboards(
+    int workId, {
+    int? chapterId,
+    int? storyboardId,
+  }) async {
     final raw = await _api.get<dynamic>(
       ApiEndpoints.contentWorkStoryboards(workId),
-      query: const {'pageNum': 1, 'pageSize': 100},
+      query: {
+        if (chapterId != null) 'chapterId': chapterId,
+        if (storyboardId != null) 'storyboardId': storyboardId,
+        'includeContent': chapterId != null || storyboardId != null,
+      },
       parser: (value) => value,
     );
     final list = raw is List

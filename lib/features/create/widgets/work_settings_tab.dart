@@ -127,15 +127,17 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
           // B 两次都失败：基本信息已保存；保留定价表单值供用户重存（PUT 幂等），
           // 不标记「未保存」，仅刷新已落库的 A 套数据。
           ref.invalidate(authorWorkDetailProvider(workId));
-          ref.invalidate(myWorksProvider);
+          ref.invalidate(authorWorkCatalogProvider(workId));
+          ref.invalidate(myWorksPageProvider);
           if (!mounted) return;
           _toast('基本信息已保存，但定价/交易设置保存失败，请重试');
           return;
         }
       }
       ref.invalidate(authorWorkDetailProvider(workId));
+      ref.invalidate(authorWorkCatalogProvider(workId));
       // 失效整个 family，覆盖 all/draft/reviewing/revision/rejected/published（审核通过）。
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(myWorksPageProvider);
       if (!mounted) return;
       _toast('保存成功');
     } on ApiException catch (e) {
@@ -162,7 +164,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     if (!mounted) return;
     setState(() => _deleting = false);
     if (deleted != true) return;
-    ref.invalidate(myWorksProvider);
+    ref.invalidate(myWorksPageProvider);
     _toast('作品已删除');
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();

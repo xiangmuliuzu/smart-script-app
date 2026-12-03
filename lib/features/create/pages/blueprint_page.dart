@@ -380,7 +380,8 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
           .read(blueprintRepositoryProvider)
           .updateWorkBase(_workId, cover: url);
       ref.invalidate(authorWorkDetailProvider(_workId));
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(authorWorkCatalogProvider(_workId));
+      ref.invalidate(myWorksPageProvider);
       if (mounted) showAppToast(context, '封面已更新');
     } on NativeImageException catch (e) {
       if (mounted) showAppToast(context, e.message);
@@ -420,8 +421,9 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
       workId = await ref.read(blueprintRepositoryProvider).confirm(_sessionId);
       if (!mounted) return;
       setState(() => _createdWorkId = workId);
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(myWorksPageProvider);
       ref.invalidate(authorWorkDetailProvider(workId));
+      ref.invalidate(authorWorkCatalogProvider(workId));
       ref.invalidate(workBlueprintProvider(workId));
 
       if (episodes > 0) {
@@ -616,7 +618,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     required bool editable,
   }) {
     final detail = _workId > 0
-        ? ref.watch(authorWorkDetailProvider(_workId)).valueOrNull
+        ? ref.watch(authorWorkCatalogProvider(_workId)).valueOrNull
         : null;
     final cover = detail?.work.cover ?? '';
     final title = detail?.work.title.isNotEmpty == true

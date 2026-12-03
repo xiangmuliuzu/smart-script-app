@@ -8,13 +8,14 @@ import 'package:script_app/core/router/route_paths.dart';
 import 'package:script_app/features/create/data/author_work_models.dart';
 import 'package:script_app/features/create/data/author_work_providers.dart';
 import 'package:script_app/features/create/widgets/create_start_sheet.dart';
+import 'package:script_app/features/user_center/data/paged_data.dart';
 
 const _works = <AuthorWorkItem>[
   AuthorWorkItem(workId: 7, title: '深夜频率', status: 'draft', wordCount: 1800),
   AuthorWorkItem(workId: 8, title: '雨夜列车', status: 'published', wordCount: 900),
 ];
 
-Future<GoRouter> _pumpHost(WidgetTester tester) async {
+Future<GoRouter> _pumpHost(WidgetTester tester, List<int> requests) async {
   final router = GoRouter(
     initialLocation: '/home',
     routes: [
@@ -25,7 +26,7 @@ Future<GoRouter> _pumpHost(WidgetTester tester) async {
             builder: (context) => Center(
               child: Consumer(
                 builder: (context, ref, _) => TextButton(
-                  onPressed: () => pickWorkForStoryboard(context, ref),
+                  onPressed: () => pickWorkForStoryboard(context),
                   child: const Text('创作分镜'),
                 ),
               ),
@@ -44,7 +45,11 @@ Future<GoRouter> _pumpHost(WidgetTester tester) async {
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      myWorksProvider('all').overrideWith((ref) async => _works),
+      myWorksPageProvider.overrideWith((ref, query) async {
+        requests.add(query.page);
+        expect(query.pageSize, 10);
+        return PagedData(total: 12, list: [query.page == 1 ? _works.first : _works.last]);
+      }),
     ],
     child: MaterialApp.router(routerConfig: router),
   ));
@@ -54,15 +59,20 @@ Future<GoRouter> _pumpHost(WidgetTester tester) async {
 
 void main() {
   testWidgets('选作品弹层列出本人作品，选中后进入该作品的分镜页', (tester) async {
-    await _pumpHost(tester);
+    final requests = <int>[];
+    await _pumpHost(tester, requests);
     await tester.tap(find.text('创作分镜'));
     await tester.pumpAndSettle();
 
     // 先弹「选择作品」，而不是直接进入分镜页。
     expect(find.text('选择作品'), findsOneWidget);
     expect(find.text('深夜频率'), findsOneWidget);
-    expect(find.text('雨夜列车'), findsOneWidget);
+    expect(find.text('雨夜列车'), findsNothing);
     expect(find.textContaining('分镜页'), findsNothing);
+    expect(requests, [1]);
+    await tester.tap(find.text('下一页'));
+    await tester.pumpAndSettle();
+    expect(requests, [1, 2]);
 
     await tester.tap(find.text('雨夜列车'));
     await tester.pumpAndSettle();
@@ -72,7 +82,7 @@ void main() {
   testWidgets('没有作品时提示先创建作品，不进入分镜页', (tester) async {
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        myWorksProvider('all').overrideWith((ref) async => const <AuthorWorkItem>[]),
+        myWorksPageProvider.overrideWith((ref, _) async => const PagedData(total: 0, list: [])),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -80,7 +90,7 @@ void main() {
             builder: (context) => Center(
               child: Consumer(
                 builder: (context, ref, _) => TextButton(
-                  onPressed: () => pickWorkForStoryboard(context, ref),
+                  onPressed: () => pickWorkForStoryboard(context),
                   child: const Text('创作分镜'),
                 ),
               ),
@@ -92,7 +102,7 @@ void main() {
     await tester.tap(find.text('创作分镜'));
     await tester.pumpAndSettle();
 
-    expect(find.text('选择作品'), findsNothing);
-    expect(find.textContaining('还没有作品'), findsOneWidget);
+    expect(find.text('选择作品'), findsOneWidget);
+    expect(find.text('暂无可选作品'), findsOneWidget);
   });
 }

@@ -15,6 +15,7 @@ import 'package:script_app/features/profile/pages/creator_apply_page.dart';
 import 'package:script_app/features/user_center/data/user_center_models.dart';
 import 'package:script_app/features/user_center/data/user_center_providers.dart';
 import 'package:script_app/models/user.dart';
+import 'package:script_app/features/user_center/data/paged_data.dart';
 
 class _Repository implements AuthRepository {
   _Repository(this.user);
@@ -37,9 +38,11 @@ void main() {
       sharedPreferencesProvider.overrideWithValue(prefs),
       secureTokenStorageProvider.overrideWithValue(secure),
       authRepositoryProvider.overrideWithValue(_Repository(user)),
-      myWorksProvider.overrideWith((ref, status) async {
+      myWorksPageProvider.overrideWith((ref, query) async {
         onWorks();
-        return [];
+        expect(query.page, 1);
+        expect(query.pageSize, 12);
+        return const PagedData(total: 0, list: []);
       }),
       creatorApplyStatusProvider.overrideWith((ref) async =>
           const CreatorApplyStatus(state: CreatorApplyState.notSubmitted)),

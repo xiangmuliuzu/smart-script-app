@@ -129,8 +129,13 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   // 初始化与派生
   // ================================================================
 
-  AuthorWorkDetail? get _detail =>
-      ref.read(authorWorkDetailProvider(widget.workId)).valueOrNull;
+  AutoDisposeFutureProvider<AuthorWorkDetail> get _editorProvider =>
+      authorWorkEditorProvider((workId: widget.workId, chapterId: _chapterId));
+
+  AuthorWorkDetail? get _detail => ref.read(_editorProvider).valueOrNull;
+
+  AutoDisposeFutureProvider<List<Map<String, dynamic>>> get _storyboardProvider =>
+      chapterStoryboardProvider((workId: widget.workId, chapterId: _chapterId));
 
   AuthorChapterItem? get _chapter {
     for (final chapter in _detail?.chapters ?? const <AuthorChapterItem>[]) {
@@ -176,8 +181,6 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     _titleCtrl.addListener(_onChanged);
     _summaryCtrl.addListener(_onSummaryChanged);
     _contentCtrl.addListener(_onChanged);
-    // 分镜：从作品分镜目录回填本章分镜正文。
-    _loadStoryboardInto(_chapterId);
     _initialized = true;
     _maybeShowAiSummaryHint();
   }
@@ -187,9 +190,8 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     _storyboardCtrl.text = '';
   }
 
-  void _loadStoryboardInto(int chapterId) {
-    final boards = ref.read(workStoryboardsProvider(widget.workId)).valueOrNull;
-    final board = storyboardForChapter(boards, chapterId);
+  void _loadStoryboardInto(List<Map<String, dynamic>> boards) {
+    final board = storyboardForChapter(boards, _chapterId);
     if (board == null || _storyboardDirty) return;
     final content = (board['content'] ?? '').toString();
     _storyboardCtrl.removeListener(_onStoryboardChanged);
@@ -331,6 +333,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
                 chapterId: _chapterId,
               );
           ref.invalidate(workStoryboardsProvider(widget.workId));
+          ref.invalidate(_storyboardProvider);
           _storyboardDirty = false;
         } on ApiException catch (e) {
           if (!silent) _toast('分镜保存失败：${e.message}');
@@ -347,6 +350,8 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
       if (_storyboardCtrl.text != storyboardSnapshot) _storyboardDirty = true;
       _saveFailed = false;
       ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
+      ref.invalidate(_editorProvider);
       if (!silent) _toast('已保存');
       ok = true;
     } on ApiException catch (e) {
@@ -386,6 +391,8 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
       if (!mounted) return;
       setState(() => _isFree = value);
       ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
+      ref.invalidate(_editorProvider);
       _toast(value ? '已开启章节试读' : '已关闭章节试读');
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -778,7 +785,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
         chapterId: _chapterId,
       ));
       ref.invalidate(workStoryboardsProvider(widget.workId));
-      _loadStoryboardInto(_chapterId);
+      ref.invalidate(_storyboardProvider);
     } finally {
       if (mounted) setState(() => _openingStoryboard = false);
     }
@@ -790,7 +797,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
 
   @override
   Widget build(BuildContext context) {
-    final detailAsync = ref.watch(authorWorkDetailProvider(widget.workId));
+    final detailAsync = ref.watch(_editorProvider);
     final detail = detailAsync.valueOrNull;
     if (detail != null) {
       _editable = detail.work.editable;
@@ -798,11 +805,6 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     }
     ref.listen(workChapterMetaProvider(widget.workId), (_, __) {
       _maybeShowAiSummaryHint();
-    });
-    // 分镜目录是异步读取的：首次打开时数据可能尚未到达，到达后再回填本章分镜。
-    ref.listen(workStoryboardsProvider(widget.workId), (_, next) {
-      if (_chapterId <= 0 || next.valueOrNull == null) return;
-      _loadStoryboardInto(_chapterId);
     });
     final isNew = _chapterId == 0;
     final appTitle = isNew
@@ -843,7 +845,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
           ],
         ),
         body: detail == null
-            ? const LoadingView(message: '加载中')
+            ? (detailAsync.hasError
+                ? ErrorView(message: '章节加载失败，请重试', onRetry: () => ref.invalidate(_editorProvider))
+                : const LoadingView(message: '加载中'))
             : Column(
                 children: [
                   _buildHeader(),
@@ -972,10 +976,20 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
           onAiCreate: () => _openAiSheet(mode: AiDraftMode.text),
         );
       case _ChapterTab.storyboard:
-        final board = storyboardForChapter(
-          ref.watch(workStoryboardsProvider(widget.workId)).valueOrNull,
-          _chapterId,
-        );
+        Map<String, dynamic>? board;
+        if (_chapterId > 0) {
+          final boards = ref.watch(_storyboardProvider);
+          ref.listen(_storyboardProvider, (_, next) {
+            final items = next.valueOrNull;
+            if (items != null) _loadStoryboardInto(items);
+          });
+          if (!boards.hasValue) {
+            return boards.hasError
+                ? ErrorView(message: '本章分镜加载失败，请重试', onRetry: () => ref.invalidate(_storyboardProvider))
+                : const LoadingView(message: '正在加载本章分镜');
+          }
+          board = storyboardForChapter(boards.valueOrNull, _chapterId);
+        }
         return ChapterStoryboardTab(
           workId: widget.workId,
           controller: _storyboardCtrl,

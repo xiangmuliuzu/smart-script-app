@@ -38,7 +38,7 @@ class HomeShell extends ConsumerWidget {
       case 'ai':
         context.push(RoutePath.aiCreate);
       case 'storyboard':
-        await pickWorkForStoryboard(context, ref);
+        await pickWorkForStoryboard(context);
       default:
         context.push(RoutePath.workUpload);
     }

@@ -69,7 +69,7 @@ class _WorkUploadPageState extends ConsumerState<WorkUploadPage> {
       unawaited(reportTaskProgressByType(ref, 'UPLOAD'));
       // 失效整个 family（all/draft/reviewing/revision/rejected/published，审核通过），
       // 避免只刷 'all' 而其它状态 Tab 的列表仍为旧数据。
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(myWorksPageProvider);
       if (!mounted) return;
       context.pushReplacement(
         RoutePath.workWorkspaceUrl(workId: workId, title: title),

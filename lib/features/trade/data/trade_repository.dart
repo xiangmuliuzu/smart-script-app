@@ -99,15 +99,14 @@ class TradeRepository {
   // ==================== 报价/议价（APP端） ====================
 
   /// 报价列表（按询盘ID查询，APP端）。
-  Future<List<Quote>> listQuotesByInquiry(int inquiryId) async {
+  Future<PagedData<Quote>> pageQuotesByInquiry(int inquiryId, {required int pageNum, required int pageSize}) async {
     final data = await _api.get<Map<String, dynamic>>(
       ApiEndpoints.appQuoteList,
-      query: {'inquiryId': inquiryId},
+      query: {'inquiryId': inquiryId, 'pageNum': pageNum, 'pageSize': pageSize},
       parser: _mapParser,
     );
     if (data == null) throw ApiException('获取报价列表失败');
-    final list = data['list'] as List<dynamic>? ?? [];
-    return list.map((e) => Quote.fromJson(e as Map<String, dynamic>)).toList();
+    return PagedData.parse(data, Quote.fromJson);
   }
 
   /// 创建报价（卖方出价，APP端）。

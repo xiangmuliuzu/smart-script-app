@@ -510,13 +510,14 @@ class _AiInlinePanelState extends ConsumerState<AiInlinePanel> {
           for (final ep in parseScriptOutline(outlineText)) {
             if (ep.no > maxNo) maxNo = ep.no;
           }
-          final chapters = ref
-                  .read(authorWorkDetailProvider(widget.workId))
-                  .valueOrNull
-                  ?.chapters ??
-              const <AuthorChapterItem>[];
-          for (final chapter in chapters) {
-            if (chapter.chapterNo > maxNo) maxNo = chapter.chapterNo;
+          if (widget.workId > 0) {
+            final catalog = await ref.read(
+              authorWorkCatalogProvider(widget.workId).future,
+            );
+            if (!mounted) return;
+            for (final chapter in catalog.chapters) {
+              if (chapter.chapterNo > maxNo) maxNo = chapter.chapterNo;
+            }
           }
           final startNo = maxNo + 1;
           final ledgerText = _ledgerBlock();
@@ -654,6 +655,7 @@ class _AiInlinePanelState extends ConsumerState<AiInlinePanel> {
       );
       // 摘要落库后刷新作品详情，下一章注入的「前情摘要」才会立刻用上这一条。
       ref.invalidate(authorWorkDetailProvider(workId));
+      ref.invalidate(authorWorkCatalogProvider(workId));
       if (mounted) showAppToast(context, '已更新本章摘要与创作台账');
       await _reviewChapter(workId, chapterId, content);
       await _snapshotVolumeAtEnd(workId);
@@ -965,11 +967,14 @@ class _AiInlinePanelState extends ConsumerState<AiInlinePanel> {
       showAppToast(context, '没识别出分集标题，请确认大纲里有「第1集：事件名」这样的标题行');
       return;
     }
-    final chapters = ref
-            .read(authorWorkDetailProvider(widget.workId))
-            .valueOrNull
-            ?.chapters ??
-        const <AuthorChapterItem>[];
+    List<AuthorChapterItem> chapters;
+    try {
+      chapters = (await ref.read(authorWorkDetailProvider(widget.workId).future)).chapters;
+    } catch (_) {
+      if (mounted) showAppToast(context, '作品章节加载失败，请重试');
+      return;
+    }
+    if (!mounted) return;
     final byNo = <int, AuthorChapterItem>{};
     for (final chapter in chapters) {
       byNo[chapter.chapterNo] = chapter;
@@ -1086,6 +1091,7 @@ class _AiInlinePanelState extends ConsumerState<AiInlinePanel> {
         }
       }
       ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
       if (!mounted) return;
       showAppToast(
           context, '已生成 $done 章${failed > 0 ? '，$failed 章失败' : ''}');

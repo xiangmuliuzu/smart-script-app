@@ -10,6 +10,7 @@ import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
 import '../../create/data/author_work_providers.dart';
 import '../../trade/data/trade_providers.dart';
+import '../../user_center/data/paged_data.dart';
 import '../data/chat_models.dart';
 import '../data/chat_providers.dart';
 
@@ -799,7 +800,7 @@ class _ConsultFormContentState extends ConsumerState<_ConsultFormContent> {
 }
 
 /// 业务对象选择器（作品/询盘/订单）
-class _BusinessObjectSelector extends ConsumerWidget {
+class _BusinessObjectSelector extends ConsumerStatefulWidget {
   final String businessType;
   final int? selectedId;
   final String? selectedName;
@@ -813,7 +814,21 @@ class _BusinessObjectSelector extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BusinessObjectSelector> createState() => _BusinessObjectSelectorState();
+}
+
+class _BusinessObjectSelectorState extends ConsumerState<_BusinessObjectSelector> {
+  static const _pageSize = 10;
+  int _page = 1;
+
+  @override
+  void didUpdateWidget(covariant _BusinessObjectSelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.businessType != widget.businessType) _page = 1;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
@@ -831,14 +846,14 @@ class _BusinessObjectSelector extends ConsumerWidget {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
           ),
           const SizedBox(height: 8),
-          _buildSelectorContent(context, ref),
+          _buildSelectorContent(),
         ],
       ),
     );
   }
 
   String _getSelectorTitle() {
-    switch (businessType) {
+    switch (widget.businessType) {
       case 'WORK':
         return '选择作品';
       case 'INQUIRY':
@@ -850,111 +865,73 @@ class _BusinessObjectSelector extends ConsumerWidget {
     }
   }
 
-  Widget _buildSelectorContent(BuildContext context, WidgetRef ref) {
-    switch (businessType) {
+  Widget _buildSelectorContent() {
+    final AsyncValue<PagedData<_SelectorItem>> items;
+    final String emptyLabel;
+    switch (widget.businessType) {
       case 'WORK':
-        return _buildWorkSelector(context, ref);
+        emptyLabel = '暂无作品';
+        items = ref.watch(myWorksPageProvider((status: 'all', page: _page, pageSize: _pageSize)))
+            .whenData((page) => PagedData(
+                  total: page.total,
+                  list: page.list.map((work) => _SelectorItem(
+                    id: work.workId, title: work.title, subtitle: work.status,
+                  )).toList(),
+                ));
       case 'INQUIRY':
-        return _buildInquirySelector(context, ref);
+        emptyLabel = '暂无询盘';
+        items = ref.watch(inquiryListProvider(InquiryListParams(
+          role: 'buyer', pageNum: _page, pageSize: _pageSize,
+        ))).whenData((page) => PagedData(
+              total: page.total,
+              list: page.list.where((row) => row.inquiryId != null).map((row) => _SelectorItem(
+                id: row.inquiryId!, title: row.workTitle ?? '询盘#${row.inquiryId}', subtitle: row.status,
+              )).toList(),
+            ));
       case 'ORDER':
-        return _buildOrderSelector(context, ref);
+        emptyLabel = '暂无订单';
+        items = ref.watch(appOrderListProvider(AppOrderListParams(
+          role: 'buyer', pageNum: _page, pageSize: _pageSize,
+        ))).whenData((page) => PagedData(
+              total: page.total,
+              list: page.list.where((row) => row.orderId != null).map((row) => _SelectorItem(
+                id: row.orderId!, title: row.workTitle ?? '订单#${row.orderId}', subtitle: row.status,
+              )).toList(),
+            ));
       default:
         return const SizedBox.shrink();
     }
-  }
-
-  Widget _buildWorkSelector(BuildContext context, WidgetRef ref) {
-    final worksAsync = ref.watch(myWorksProvider('all'));
-    return worksAsync.when(
+    return items.when(
       loading: () => const Center(child: Padding(
         padding: EdgeInsets.all(16),
-        child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+        child: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),
       )),
-      error: (e, _) => Center(child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text('加载失败：$e', style: const TextStyle(color: Colors.red, fontSize: 13)),
-      )),
-      data: (works) {
-        if (works.isEmpty) {
-          return Center(child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('暂无作品', style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13)),
-          ));
-        }
-        return _buildItemList(
-          items: works.map((w) => _SelectorItem(id: w.workId, title: w.title, subtitle: w.status)).toList(),
-          selectedId: selectedId,
-          onSelected: onSelected,
-        );
-      },
-    );
-  }
-
-  Widget _buildInquirySelector(BuildContext context, WidgetRef ref) {
-    final inquiryAsync = ref.watch(inquiryListProvider(const InquiryListParams(
-      role: 'buyer', pageNum: 1, pageSize: 50,
-    )));
-    return inquiryAsync.when(
-      loading: () => const Center(child: Padding(
+      error: (error, _) => const Padding(
         padding: EdgeInsets.all(16),
-        child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
-      )),
-      error: (e, _) => Center(child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text('加载失败：$e', style: const TextStyle(color: Colors.red, fontSize: 13)),
-      )),
-      data: (pagedData) {
-        final inquiries = pagedData.list;
-        if (inquiries.isEmpty) {
-          return Center(child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('暂无询盘', style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13)),
-          ));
-        }
-        return _buildItemList(
-          items: inquiries.where((i) => i.inquiryId != null).map((i) => _SelectorItem(
-            id: i.inquiryId!,
-            title: i.workTitle ?? '询盘#${i.inquiryId}',
-            subtitle: i.status,
-          )).toList(),
-          selectedId: selectedId,
-          onSelected: onSelected,
-        );
-      },
-    );
-  }
-
-  Widget _buildOrderSelector(BuildContext context, WidgetRef ref) {
-    final orderAsync = ref.watch(appOrderListProvider(const AppOrderListParams(
-      role: 'buyer', pageNum: 1, pageSize: 50,
-    )));
-    return orderAsync.when(
-      loading: () => const Center(child: Padding(
-        padding: EdgeInsets.all(16),
-        child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
-      )),
-      error: (e, _) => Center(child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text('加载失败：$e', style: const TextStyle(color: Colors.red, fontSize: 13)),
-      )),
-      data: (pagedData) {
-        final orders = pagedData.list;
-        if (orders.isEmpty) {
-          return Center(child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('暂无订单', style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13)),
-          ));
-        }
-        return _buildItemList(
-          items: orders.where((o) => o.orderId != null).map((o) => _SelectorItem(
-            id: o.orderId!,
-            title: o.workTitle ?? '订单#${o.orderId}',
-            subtitle: o.status,
-          )).toList(),
-          selectedId: selectedId,
-          onSelected: onSelected,
-        );
-      },
+        child: Text('加载失败，请重试', style: TextStyle(color: Colors.white)),
+      ),
+      data: (page) => Column(children: [
+        if (page.list.isEmpty)
+          Padding(padding: const EdgeInsets.all(16),
+            child: Text(emptyLabel, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          )
+        else
+          _buildItemList(items: page.list, selectedId: widget.selectedId, onSelected: widget.onSelected),
+        if (_page > 1 || _page * _pageSize < page.total)
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton(
+              tooltip: '上一页', color: Colors.white,
+              onPressed: _page > 1 ? () => setState(() => _page--) : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Text('第 $_page 页', style: const TextStyle(color: Colors.white)),
+            IconButton(
+              tooltip: '下一页', color: Colors.white,
+              onPressed: _page * _pageSize < page.total ? () => setState(() => _page++) : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ]),
+      ]),
     );
   }
 

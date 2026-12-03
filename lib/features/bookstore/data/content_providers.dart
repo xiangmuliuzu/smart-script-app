@@ -30,6 +30,22 @@ final workStoryboardsProvider = FutureProvider.autoDispose
   (ref, workId) => ref.watch(contentRepositoryProvider).listWorkStoryboards(workId),
 );
 
+final chapterStoryboardProvider = FutureProvider.autoDispose.family<
+    List<Map<String, dynamic>>, ({int workId, int chapterId})>(
+  (ref, query) => ref.watch(contentRepositoryProvider).listWorkStoryboards(
+        query.workId,
+        chapterId: query.chapterId,
+      ),
+);
+
+final storyboardReadProvider = FutureProvider.autoDispose.family<
+    List<Map<String, dynamic>>, ({int workId, int storyboardId})>(
+  (ref, query) => ref.watch(contentRepositoryProvider).listWorkStoryboards(
+        query.workId,
+        storyboardId: query.storyboardId,
+      ),
+);
+
 /// 分类页导航：频道 + 热门标签 / 主题 / 角色 / 情节四维度分组。
 ///
 /// 入参为频道ID；null 时由后端回落第一个频道。
