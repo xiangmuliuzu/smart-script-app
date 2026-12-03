@@ -51,6 +51,7 @@ class WorkDetailPage extends ConsumerWidget {
                 _CharacterSection(characters: work.characters),
               _ChapterEntry(work: work),
               _StoryboardEntry(workId: work.workId, title: work.title),
+              const _VideoPlaceholder(),
               _InfoBlock(work: work),
             ],
           ),
@@ -548,6 +549,51 @@ class _StoryboardEntry extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 作品视频占位：成片视频模块接入后在此展示该作品的相关视频。
+class _VideoPlaceholder extends StatelessWidget {
+  const _VideoPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.r),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: const Row(
+        children: [
+          Icon(
+            Icons.smart_display_outlined,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          SizedBox(width: 8),
+          Text(
+            '作品视频',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: AppColors.text1,
+            ),
+          ),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '暂无视频，敬请期待',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: AppColors.text3),
+            ),
+          ),
+        ],
       ),
     );
   }
