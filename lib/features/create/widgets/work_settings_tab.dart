@@ -11,6 +11,7 @@ import '../../bookstore/data/content_providers.dart';
 import '../../bookstore/widgets/bookstore_widgets.dart';
 import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
+import '../data/blueprint_providers.dart';
 import '../data/create_providers.dart';
 import 'work_delete_dialog.dart';
 
@@ -46,6 +47,9 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
 
   /// 封面上传中标志。
   bool _uploading = false;
+
+  /// AI 封面生成中标志（与本地上传分开，按钮文案各自提示）。
+  bool _generating = false;
 
   /// 暂存的封面 url（已上传但尚未随「保存」落库）。
   String? _pendingCover;
@@ -249,6 +253,39 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     }
   }
 
+  /// AI 生成封面：提示词取书名 / 简介与作品资料的叙事风格，
+  /// 后端 Ark 代理出图并已转存 /profile；同样暂存，点「保存」才落库。
+  Future<void> _generateCover() async {
+    if (_uploading || _generating) return;
+    setState(() => _generating = true);
+    try {
+      final work = widget.detail.work;
+      var artStyle = '';
+      try {
+        final blueprint = await ref
+            .read(blueprintRepositoryProvider)
+            .loadBlueprint(work.workId, work: work);
+        artStyle = blueprint.storyCore.narrativeStyle;
+      } catch (_) {
+        // 没有资料会话或读取失败不阻塞封面生成，只是少了叙事风格。
+      }
+      final url = await ref.read(blueprintImageServiceProvider).generateCover(
+            title: _titleCtrl.text,
+            summary: _summaryCtrl.text,
+            style: artStyle,
+          );
+      if (!mounted) return;
+      setState(() => _pendingCover = url);
+      _toast('封面已生成，保存后生效');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      if (mounted) _toast('封面生成失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _generating = false);
+    }
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -331,9 +368,33 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(
-                '选择封面',
-                style: TextStyle(fontSize: 13, color: AppColors.text3),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: (editable && !_uploading && !_generating && !_saving)
+                        ? _pickCover
+                        : null,
+                    icon: const Icon(Icons.image_outlined, size: 16),
+                    label: const Text('选择封面',
+                        style: TextStyle(fontSize: 12)),
+                  ),
+                  const SizedBox(width: 10),
+                  TextButton.icon(
+                    onPressed: (editable && !_uploading && !_generating && !_saving)
+                        ? _generateCover
+                        : null,
+                    icon: _generating
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome, size: 16),
+                    label: Text(_generating ? '生成中…' : 'AI 生成封面',
+                        style: const TextStyle(fontSize: 12)),
+                  ),
+                ],
               ),
             ],
           ),

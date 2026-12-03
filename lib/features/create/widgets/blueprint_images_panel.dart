@@ -1,0 +1,805 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_toast.dart';
+import '../data/blueprint_image_service.dart';
+import '../data/blueprint_models.dart';
+import '../data/blueprint_providers.dart';
+
+/// 人物 / 物品「三视图」生图面板（移植 PC 资料弹窗的生图区）。
+///
+/// - 画风下拉（管理端画风组，默认=不选画风走默认模板组）；
+/// - 串行生成 正 → 侧 → 背（正面图作参考图），逐张展示 生成中/完成/失败；
+/// - 生成结果实时写回资料会话（PUT blueprint media），成功后回调 [onSaved] 刷新版图；
+/// - 人物可从图库免费素材拆图兜底（不消耗额度）。
+///
+/// App 端不做 PC 的「裁切自动检测重试」：构图不满意用「重新生成」人工兜底。
+class BlueprintImagesPanel extends ConsumerStatefulWidget {
+  const BlueprintImagesPanel({
+    super.key,
+    required this.workId,
+    required this.sessionId,
+    required this.artStyle,
+    this.character,
+    this.item,
+    this.onSaved,
+  }) : assert(character != null || item != null, '必须指定人物或物品');
+
+  final int workId;
+  final int sessionId;
+
+  /// 整体画风文案（取资料故事核心的叙事风格，作为提示词 style 变量）。
+  final String artStyle;
+  final BlueprintCharacter? character;
+  final BlueprintItem? item;
+
+  /// 图片地址已保存到后端后的回调（父级 invalidate 刷新）。
+  final VoidCallback? onSaved;
+
+  @override
+  ConsumerState<BlueprintImagesPanel> createState() =>
+      _BlueprintImagesPanelState();
+}
+
+class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
+  /// 当前有效地址（已存 + 本轮新生成），键 front/side/back。
+  Map<String, String> _urls = {};
+  Map<String, ImageViewStatus> _status = {};
+  bool _busy = false;
+  bool _splitting = false;
+  String? _error;
+  int _styleId = 0;
+  List<ImageStyleOption> _styles = const [];
+  int? _resolvedSessionId;
+
+  bool get _isCharacter => widget.character != null;
+
+  List<({String key, String label, String viewCaption, String direction})>
+      get _views => _isCharacter
+          ? BlueprintImageService.characterViews
+          : BlueprintImageService.itemViews;
+
+  String get _entryKey =>
+      _isCharacter ? widget.character!.key : widget.item!.key;
+
+  String get _entryName =>
+      _isCharacter ? widget.character!.name : widget.item!.name;
+
+  @override
+  void initState() {
+    super.initState();
+    _seed();
+    _loadStyles();
+  }
+
+  @override
+  void didUpdateWidget(covariant BlueprintImagesPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.character?.key != widget.character?.key ||
+        oldWidget.item?.key != widget.item?.key) {
+      _seed();
+      _status = {};
+      _error = null;
+      _resolvedSessionId = null;
+    }
+  }
+
+  void _seed() {
+    if (_isCharacter) {
+      _urls = Map<String, String>.from(widget.character!.threeViewUrls);
+    } else {
+      _urls = Map<String, String>.from(widget.item!.threeViewUrls);
+      final front = _urls['front'] ?? '';
+      if (front.isEmpty && widget.item!.imageUrl.isNotEmpty) {
+        // 旧数据只有单张 imageUrl：视作主视图兜底。
+        _urls['front'] = widget.item!.imageUrl;
+      }
+    }
+  }
+
+  Future<void> _loadStyles() async {
+    try {
+      final styles =
+          await ref.read(blueprintImageServiceProvider).listStyles();
+      if (mounted) setState(() => _styles = styles);
+    } catch (_) {
+      // 画风列表拉不到不影响生图，走默认模板组。
+    }
+  }
+
+  Future<int> _resolveSessionId() async {
+    if (widget.sessionId > 0) return widget.sessionId;
+    if (_resolvedSessionId != null) return _resolvedSessionId!;
+    if (widget.workId <= 0) return 0;
+    try {
+      final session =
+          await ref.read(workBlueprintSessionProvider(widget.workId).future);
+      _resolvedSessionId = session?.sessionId ?? 0;
+    } catch (_) {
+      _resolvedSessionId = 0;
+    }
+    return _resolvedSessionId!;
+  }
+
+  // ================================================================
+  // 动作
+  // ================================================================
+
+  Future<void> _generate() async {
+    if (_busy || _splitting) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = {};
+    });
+    final service = ref.read(blueprintImageServiceProvider);
+    void onProgress(String viewKey, ImageViewStatus status) {
+      if (mounted) setState(() => _status[viewKey] = status);
+    }
+
+    try {
+      final urls = _isCharacter
+          ? await service.generateCharacterViews(
+              widget.character!,
+              style: widget.artStyle,
+              styleId: _styleId,
+              onProgress: onProgress,
+            )
+          : await service.generateItemViews(
+              widget.item!,
+              style: widget.artStyle,
+              styleId: _styleId,
+              onProgress: onProgress,
+            );
+      if (!mounted) return;
+      setState(() {
+        _urls.addAll(urls);
+        _busy = false;
+      });
+      await _persist();
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = '生图失败，请稍后重试';
+        });
+      }
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
+    if (_busy || _splitting || !_isCharacter) return;
+    final asset = await showGalleryAssetSheet(context);
+    if (asset == null || !mounted) return;
+    setState(() {
+      _splitting = true;
+      _error = null;
+    });
+    try {
+      final urls = await ref.read(blueprintImageServiceProvider).galleryViewsFromSheet(
+            asset.imageUrl,
+            slug: _entryKey.isEmpty ? _entryName : _entryKey,
+          );
+      if (!mounted) return;
+      setState(() {
+        _urls.addAll(urls);
+        _splitting = false;
+      });
+      await _persist();
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _splitting = false;
+          _error = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _splitting = false;
+          _error = '图库素材应用失败，请稍后重试';
+        });
+      }
+    }
+  }
+
+  /// 把图片地址合并写回资料会话，成功后通知父级刷新。
+  Future<void> _persist() async {
+    if (_entryKey.isEmpty) {
+      if (mounted) showAppToast(context, '该条目缺少资料编号，无法保存生成图');
+      return;
+    }
+    final sid = await _resolveSessionId();
+    if (sid <= 0) {
+      if (mounted) {
+        showAppToast(context, '该作品还没有资料会话，生成图暂无法保存');
+      }
+      return;
+    }
+    final service = ref.read(blueprintImageServiceProvider);
+    try {
+      if (_isCharacter) {
+        await service.saveCharacterMedia(
+          sid,
+          key: _entryKey,
+          name: widget.character!.name,
+          role: widget.character!.role,
+          threeViewUrls: Map<String, String>.from(_urls),
+        );
+      } else {
+        await service.saveItemMedia(
+          sid,
+          key: _entryKey,
+          name: widget.item!.name,
+          threeViewUrls: Map<String, String>.from(_urls),
+        );
+      }
+      widget.onSaved?.call();
+      if (mounted) showAppToast(context, '生成图已保存到作品资料');
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } catch (_) {
+      if (mounted) showAppToast(context, '保存生成图失败，请稍后重试');
+    }
+  }
+
+  // ================================================================
+  // UI
+  // ================================================================
+
+  @override
+  Widget build(BuildContext context) {
+    final hasAny = _urls.values.any((url) => url.isNotEmpty);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < _views.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: _ViewCell(
+                view: _views[i],
+                url: _urls[_views[i].key] ?? '',
+                status: _busy ? _status[_views[i].key] : null,
+                index: i,
+                isCharacter: _isCharacter,
+                entryName: _entryName,
+              )),
+            ],
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFFB42318)),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: _styleSelector()),
+            const SizedBox(width: 8),
+            if (_isCharacter)
+              OutlinedButton.icon(
+                onPressed: _busy || _splitting ? null : _pickFromGallery,
+                icon: Icon(Icons.photo_library_outlined,
+                    size: _splitting ? 14 : 16),
+                label: Text(_splitting ? '拆图中…' : '图库'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  textStyle: const TextStyle(fontSize: 12),
+                ),
+              ),
+            if (_isCharacter) const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: _busy || _splitting ? null : _generate,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.auto_awesome, size: 16),
+              label: Text(hasAny ? '重新生成' : '生成三视图'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _busy
+              ? '三视图串行生成中（约 1-3 分钟），正面图会作为侧/背参考锁定同一角色。'
+              : '先出正面，再以正面为参考出侧面、背面；构图不满意可重新生成。',
+          style: const TextStyle(fontSize: 10.5, height: 1.5, color: AppColors.text3),
+        ),
+      ],
+    );
+  }
+
+  Widget _styleSelector() {
+    final valid =
+        _styles.any((style) => style.styleId == _styleId) ? _styleId : 0;
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: valid,
+          isExpanded: true,
+          isDense: true,
+          borderRadius: BorderRadius.circular(10),
+          style: const TextStyle(fontSize: 12, color: AppColors.text2),
+          items: [
+            for (final option in [
+              const ImageStyleOption(0, '画风：默认'),
+              ..._styles,
+            ])
+              DropdownMenuItem(
+                value: option.styleId,
+                child: Text(
+                  option.styleName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: _busy
+              ? null
+              : (value) => setState(() => _styleId = value ?? 0),
+        ),
+      ),
+    );
+  }
+}
+
+/// 单视角格子：有图显示图，无图显示占位；生成中/失败叠加状态。
+class _ViewCell extends StatelessWidget {
+  const _ViewCell({
+    required this.view,
+    required this.url,
+    required this.status,
+    required this.index,
+    required this.isCharacter,
+    required this.entryName,
+  });
+
+  final ({String key, String label, String viewCaption, String direction}) view;
+  final String url;
+  final ImageViewStatus? status;
+  final int index;
+  final bool isCharacter;
+  final String entryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = url.isEmpty ? '' : AppConfig.resolveAssetUrl(url);
+    return AspectRatio(
+      aspectRatio: 3 / 4,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(9),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFF3F4F6), Color(0xFFE7E9EC)],
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (resolved.isNotEmpty)
+              Image.network(
+                resolved,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => _placeholder(),
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : _placeholder(),
+              )
+            else
+              _placeholder(),
+            if (status == ImageViewStatus.running)
+              _overlay(
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    ),
+                    SizedBox(height: 6),
+                    Text('生成中',
+                        style: TextStyle(fontSize: 10, color: Colors.white)),
+                  ],
+                ),
+              )
+            else if (status == ImageViewStatus.failed)
+              _overlay(
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.error_outline, color: Colors.white, size: 20),
+                    SizedBox(height: 4),
+                    Text('失败',
+                        style: TextStyle(fontSize: 10, color: Colors.white)),
+                  ],
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 4,
+              child: Text(
+                view.label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: resolved.isEmpty ? AppColors.text3 : Colors.white,
+                  shadows: resolved.isEmpty
+                      ? null
+                      : const [
+                          Shadow(color: Color(0x66000000), blurRadius: 3),
+                        ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _placeholder() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isCharacter ? Icons.person_outline : Icons.inventory_2_outlined,
+            size: 26,
+            color: AppColors.text3.withOpacity(0.55),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${entryName.isEmpty ? '' : '$entryName · '}${view.label}待生成',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 9.5, color: AppColors.text3),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _overlay({required Widget child}) {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withOpacity(0.38),
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+// ================================================================
+// 图库免费素材选择弹层
+// ================================================================
+
+const List<({String value, String label})> kGalleryStyleFilters = [
+  (value: '', label: '全部'),
+  (value: '2d', label: '2D'),
+  (value: '3d_anime', label: '3D动漫'),
+  (value: 'photorealistic', label: '写实'),
+  (value: 'semi_realistic', label: '半写实'),
+];
+
+/// 弹出图库素材选择（人物三视图拼图），返回选中的素材；取消返回 null。
+Future<GalleryAsset?> showGalleryAssetSheet(BuildContext context) {
+  return showModalBottomSheet<GalleryAsset>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    ),
+    builder: (_) => const _GallerySheet(),
+  );
+}
+
+class _GallerySheet extends ConsumerStatefulWidget {
+  const _GallerySheet();
+
+  @override
+  ConsumerState<_GallerySheet> createState() => _GallerySheetState();
+}
+
+class _GallerySheetState extends ConsumerState<_GallerySheet> {
+  final TextEditingController _keyword = TextEditingController();
+  String _style = '';
+  List<GalleryAsset> _rows = const [];
+  bool _loading = true;
+  String? _error;
+  GalleryAsset? _picked;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _keyword.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await ref.read(blueprintImageServiceProvider).galleryAssets(
+            style: _style,
+            keyword: _keyword.text,
+            pageSize: 60,
+          );
+      if (mounted) setState(() => _rows = rows);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = '图库素材加载失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.of(context).size.height * 0.82;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('从图库选择三视图素材',
+                        style: TextStyle(
+                            fontSize: 15.5, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 13, color: AppColors.text3),
+                  SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '免费素材：拼图自动拆成正/侧/背三张，不消耗 AI 额度',
+                      style:
+                          TextStyle(fontSize: 11, color: AppColors.text3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _keyword,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _load(),
+                      style: const TextStyle(fontSize: 12.5),
+                      decoration: InputDecoration(
+                        hintText: '搜索素材名称',
+                        hintStyle:
+                            const TextStyle(fontSize: 12.5, color: AppColors.text3),
+                        prefixIcon:
+                            const Icon(Icons.search, size: 18),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 9),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide:
+                              const BorderSide(color: AppColors.divider),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 30,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (final option in kGalleryStyleFilters)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(option.label),
+                        labelStyle: TextStyle(
+                          fontSize: 11.5,
+                          color: _style == option.value
+                              ? Colors.white
+                              : AppColors.text2,
+                        ),
+                        selected: _style == option.value,
+                        showCheckmark: false,
+                        backgroundColor: Colors.white,
+                        selectedColor: AppColors.text1,
+                        side: const BorderSide(color: AppColors.divider),
+                        onSelected: (_) {
+                          setState(() => _style = option.value);
+                          _load();
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_error!,
+                                  style: const TextStyle(
+                                      fontSize: 12.5, color: AppColors.text2)),
+                              const SizedBox(height: 10),
+                              OutlinedButton(
+                                  onPressed: _load, child: const Text('重试')),
+                            ],
+                          ),
+                        )
+                      : _rows.isEmpty
+                          ? const Center(
+                              child: Text('没有匹配的图库素材',
+                                  style: TextStyle(
+                                      fontSize: 12.5, color: AppColors.text3)),
+                            )
+                          : GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                childAspectRatio: 0.75,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                              ),
+                              itemCount: _rows.length,
+                              itemBuilder: (context, index) {
+                                final asset = _rows[index];
+                                final selected = _picked?.id == asset.id;
+                                return GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _picked = asset),
+                                  child: Container(
+                                    clipBehavior: Clip.antiAlias,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: Border.all(
+                                        color: selected
+                                            ? AppColors.text1
+                                            : AppColors.divider,
+                                        width: selected ? 2 : 1,
+                                      ),
+                                      color: const Color(0xFFF7F7F5),
+                                    ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        Image.network(
+                                          AppConfig.resolveAssetUrl(
+                                              asset.imageUrl),
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Center(
+                                            child: Icon(Icons.broken_image_outlined,
+                                                size: 22,
+                                                color: AppColors.text3),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          left: 0,
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            color:
+                                                Colors.black.withOpacity(0.45),
+                                            padding: const EdgeInsets
+                                                .symmetric(
+                                                horizontal: 5, vertical: 2),
+                                            child: Text(
+                                              asset.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontSize: 9.5,
+                                                  color: Colors.white),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 42)),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _picked == null
+                          ? null
+                          : () => Navigator.of(context).pop(_picked),
+                      style:
+                          FilledButton.styleFrom(minimumSize: const Size(0, 42)),
+                      child: Text(_picked == null
+                          ? '选择一个素材'
+                          : '使用「${_picked!.name}」'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

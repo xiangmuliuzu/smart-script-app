@@ -135,6 +135,19 @@ class ApiEndpoints {
   /// 确认作品资料并创建作品，返回 {workId}。
   static String aiBlueprintConfirm(int sessionId) =>
       '/content/ai/blueprint/$sessionId/confirm';
+  /// 生成图转存后的相对地址写回资料（characters.{key}.threeViewUrls/portraitUrl、items.{key}.imageUrl/threeViewUrls）。
+  static String aiBlueprintMedia(int sessionId) =>
+      '/content/ai/blueprint/$sessionId/media';
+  /// AI 生图代理（后端调方舟并转存，返回 {url,arkUrl,model}；url 为 /profile 相对地址）。
+  static const String aiGenerateImage = '/content/ai/generate-image';
+  /// 生图画风列表（仅启用项，按 sort 排序）。
+  static const String aiImageStyles = '/content/ai/image-styles';
+  /// 生图提示词模板；styleId>0 取该画风组（仅已配置 key），缺省取默认组。
+  static String aiImagePrompts([int? styleId]) => styleId != null && styleId > 0
+      ? '/content/ai/image-prompts?styleId=$styleId'
+      : '/content/ai/image-prompts';
+  /// 图库免费素材（人物三视图，query: style/keyword/page/pageSize）。
+  static const String aiGalleryAssets = '/content/ai/gallery-assets';
   /// 作品已确认的资料会话（作品无会话时 data 为 null）。
   static String contentWorkBlueprint(int workId) =>
       '/content/works/$workId/blueprint';

@@ -39,6 +39,7 @@ Future<void> _openSettings(WidgetTester tester, ScriptedApi api) async {
   await tester.tap(find.text('作品列表'));
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('删除作品'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('删除作品'));
   await tester.pumpAndSettle();
   expect(find.text('确定删除《联调作品》吗？'), findsOneWidget);

@@ -349,6 +349,8 @@ class ChapterMetaTab extends StatelessWidget {
       item: item,
       appearances: metaTable.appearancesOfItem(key, titles: chapterTitles),
       canEdit: false,
+      workId: workId,
+      artStyle: blueprint.storyCore.narrativeStyle,
     );
   }
 

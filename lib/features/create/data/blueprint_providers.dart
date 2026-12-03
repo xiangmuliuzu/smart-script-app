@@ -4,6 +4,7 @@ import '../../../core/providers/app_providers.dart';
 import 'author_work_providers.dart';
 import 'create_providers.dart';
 import 'blueprint_models.dart';
+import 'blueprint_image_service.dart';
 import 'blueprint_repository.dart';
 import 'chapter_meta_models.dart';
 
@@ -17,6 +18,11 @@ final blueprintRepositoryProvider = Provider<BlueprintRepository>(
     ref.watch(authorWorkRepositoryProvider),
     ref.watch(createRepositoryProvider),
   ),
+);
+
+/// AI 生图服务（后端 Ark 代理 + 画风模板渲染 + 资料回写）。
+final blueprintImageServiceProvider = Provider<BlueprintImageService>(
+  (ref) => BlueprintImageService(ref.watch(apiClientProvider)),
 );
 
 /// 按会话编号读取待确认资料（确认前的人物档案等只读场景）。

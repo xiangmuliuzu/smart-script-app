@@ -274,6 +274,8 @@ class BlueprintCharacter {
     this.goal = '',
     this.growth = '',
     this.secret = '',
+    this.threeViewUrls = const {},
+    this.portraitUrl = '',
   });
 
   final String key;
@@ -286,6 +288,14 @@ class BlueprintCharacter {
   final String goal;
   final String growth;
   final String secret;
+
+  /// 三视图（正/侧/背）转存后的 /profile 相对地址，键为 front/side/back。
+  final Map<String, String> threeViewUrls;
+
+  /// 头像（正面图裁切产物）相对地址。
+  final String portraitUrl;
+
+  bool get hasThreeViews => threeViewUrls.values.any((url) => url.isNotEmpty);
 
   /// 身份摘要（人物卡副标题）：优先身份，其次年龄/性别。
   String get subtitle {
@@ -327,6 +337,8 @@ class BlueprintCharacter {
     String? goal,
     String? growth,
     String? secret,
+    Map<String, String>? threeViewUrls,
+    String? portraitUrl,
   }) =>
       BlueprintCharacter(
         key: key ?? this.key,
@@ -339,6 +351,8 @@ class BlueprintCharacter {
         goal: goal ?? this.goal,
         growth: growth ?? this.growth,
         secret: secret ?? this.secret,
+        threeViewUrls: threeViewUrls ?? this.threeViewUrls,
+        portraitUrl: portraitUrl ?? this.portraitUrl,
       );
 
   factory BlueprintCharacter.fromJson(
@@ -361,6 +375,8 @@ class BlueprintCharacter {
       goal: cleanBlueprintText(json['goal']),
       growth: cleanBlueprintText(json['growth']),
       secret: cleanBlueprintText(json['secret']),
+      threeViewUrls: parseThreeViewUrls(json['threeViewUrls']),
+      portraitUrl: cleanBlueprintText(json['portraitUrl']),
     );
   }
 }
@@ -375,6 +391,8 @@ class BlueprintItem {
     this.owner = '',
     this.count = '',
     this.state = '',
+    this.threeViewUrls = const {},
+    this.imageUrl = '',
   });
 
   final String key;
@@ -384,6 +402,20 @@ class BlueprintItem {
   final String owner;
   final String count;
   final String state;
+
+  /// 三视图（主/侧/背）转存后的 /profile 相对地址，键为 front/side/back。
+  final Map<String, String> threeViewUrls;
+
+  /// 主视图相对地址（旧作品单图口径）。
+  final String imageUrl;
+
+  bool get hasThreeViews => threeViewUrls.values.any((url) => url.isNotEmpty);
+
+  /// 主视图有效地址：三视图 front 优先，旧数据回落单张 imageUrl（与 PC itemViewUrls 同口径）。
+  String get frontUrl {
+    final front = threeViewUrls['front'] ?? '';
+    return front.isNotEmpty ? front : imageUrl;
+  }
 
   String get glyphIcon => icon.isEmpty ? guessItemIcon(name, desc) : icon;
 
@@ -401,6 +433,8 @@ class BlueprintItem {
     String? owner,
     String? count,
     String? state,
+    Map<String, String>? threeViewUrls,
+    String? imageUrl,
   }) =>
       BlueprintItem(
         key: key ?? this.key,
@@ -410,6 +444,8 @@ class BlueprintItem {
         owner: owner ?? this.owner,
         count: count ?? this.count,
         state: state ?? this.state,
+        threeViewUrls: threeViewUrls ?? this.threeViewUrls,
+        imageUrl: imageUrl ?? this.imageUrl,
       );
 
   Map<String, dynamic> toLedgerFields() => <String, dynamic>{
@@ -437,8 +473,28 @@ class BlueprintItem {
       owner: cleanBlueprintText(json['owner']),
       count: cleanBlueprintText(json['count']),
       state: cleanBlueprintText(json['state']),
+      threeViewUrls: parseThreeViewUrls(json['threeViewUrls']),
+      imageUrl: cleanBlueprintText(json['imageUrl']),
     );
   }
+}
+
+/// 宽松解析三视图地址：对象按 front/side/back 收；数组按视角顺序兜底；只留非空字符串。
+Map<String, String> parseThreeViewUrls(dynamic value) {
+  final urls = <String, String>{};
+  if (value is Map) {
+    for (final view in const ['front', 'side', 'back']) {
+      final url = cleanBlueprintText(value[view]);
+      if (url.isNotEmpty) urls[view] = url;
+    }
+  } else if (value is List) {
+    const keys = ['front', 'side', 'back'];
+    for (var i = 0; i < value.length && i < keys.length; i++) {
+      final url = cleanBlueprintText(value[i]);
+      if (url.isNotEmpty) urls[keys[i]] = url;
+    }
+  }
+  return urls;
 }
 
 /// 人物关系边（a/b 为人物 key）。

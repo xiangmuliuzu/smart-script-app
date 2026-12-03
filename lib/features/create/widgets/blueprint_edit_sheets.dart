@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../data/blueprint_models.dart';
 import '../data/chapter_meta_models.dart';
 import 'blueprint_text_edit_sheet.dart';
+import 'blueprint_images_panel.dart';
 import 'blueprint_visuals.dart';
 
 /// 作品资料的可编辑字段。
@@ -393,14 +394,19 @@ Future<BlueprintItem?> showItemEditSheet(
   );
 }
 
-/// 物品详情底部弹层：图形 / 名称 / 持有人 / 简介 / 出现轨迹 +「编辑物品」。
+/// 物品详情底部弹层：图形 / 名称 / 持有人 / 简介 / 三视图生图 / 出现轨迹 +「编辑物品」。
 ///
 /// 返回 `'edit'` 表示用户要求编辑（由调用方打开编辑弹层并保存），其余为 null。
+/// [workId]/[sessionId] 任一有效时展示 AI 生图面板，生成结果写回资料会话。
 Future<String?> showItemDetailSheet(
   BuildContext context, {
   required BlueprintItem item,
   List<ItemAppearance> appearances = const [],
   bool canEdit = true,
+  int workId = 0,
+  int sessionId = 0,
+  String artStyle = '',
+  VoidCallback? onImagesSaved,
 }) {
   return showModalBottomSheet<String>(
     context: context,
@@ -480,6 +486,22 @@ Future<String?> showItemDetailSheet(
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (workId > 0 || sessionId > 0) ...[
+                      const Text('三视图',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.text1)),
+                      const SizedBox(height: 8),
+                      BlueprintImagesPanel(
+                        workId: workId,
+                        sessionId: sessionId,
+                        artStyle: artStyle,
+                        item: item,
+                        onSaved: onImagesSaved,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     const Text('出现轨迹',
                         style: TextStyle(
                             fontSize: 13,

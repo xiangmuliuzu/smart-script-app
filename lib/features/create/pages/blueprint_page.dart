@@ -242,8 +242,23 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
       appearances: _chapterMeta.appearancesOfItem(item.key),
       // 待确认资料只读：物品详情仅展示，不提供编辑入口。
       canEdit: _workId > 0 && !_saving,
+      workId: _workId,
+      sessionId: _sessionId,
+      artStyle: blueprint?.storyCore.narrativeStyle ?? '',
+      onImagesSaved: _refreshAfterImages,
     );
     if (action == 'edit' && mounted) await _editItem(key);
+  }
+
+  /// 物品生成图写回后刷新资料视图。
+  void _refreshAfterImages() {
+    if (_workId > 0) {
+      ref.invalidate(workBlueprintProvider(_workId));
+      ref.invalidate(workLedgerProvider(_workId));
+    }
+    if (_sessionId > 0) {
+      ref.invalidate(blueprintSessionProvider(_sessionId));
+    }
   }
 
   /// 重新整理资料（单项 / 全部）。仅要求存在 AI 起稿会话，draft 阶段也可整理。
