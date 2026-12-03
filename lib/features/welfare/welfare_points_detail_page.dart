@@ -6,12 +6,23 @@ import 'data/welfare_models.dart';
 import 'data/welfare_providers.dart';
 
 /// 积分明细页（App 端 E 模块）。
-class WelfarePointsDetailPage extends ConsumerWidget {
+class WelfarePointsDetailPage extends ConsumerStatefulWidget {
   const WelfarePointsDetailPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final records = ref.watch(pointsRecordsProvider);
+  ConsumerState<WelfarePointsDetailPage> createState() =>
+      _WelfarePointsDetailPageState();
+}
+
+class _WelfarePointsDetailPageState
+    extends ConsumerState<WelfarePointsDetailPage> {
+  static const _pageSize = 20;
+  int _page = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = pointsRecordsProvider((page: _page, pageSize: _pageSize));
+    final records = ref.watch(provider);
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -20,20 +31,46 @@ class WelfarePointsDetailPage extends ConsumerWidget {
         elevation: 0.5,
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(pointsRecordsProvider.future),
+        onRefresh: () => ref.refresh(provider.future),
         child: records.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const Center(child: Text('加载失败，下拉重试')),
-          data: (list) {
-            if (list.isEmpty) {
+          error: (_, __) => Center(
+              child: TextButton(
+                  onPressed: () => ref.invalidate(provider),
+                  child: const Text('加载失败，点击重试'))),
+          data: (result) {
+            if (result.list.isEmpty && _page == 1) {
               return const _Empty();
             }
-            return ListView.separated(
-              padding: const EdgeInsets.all(12),
-              itemCount: list.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (_, index) => _RecordTile(record: list[index]),
-            );
+            return Column(children: [
+              Expanded(
+                  child: ListView.separated(
+                padding: const EdgeInsets.all(12),
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: result.list.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, index) =>
+                    _RecordTile(record: result.list[index]),
+              )),
+              if (_page > 1 || _page * _pageSize < result.total)
+                SafeArea(
+                    top: false,
+                    child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          TextButton(
+                              onPressed: _page > 1
+                                  ? () => setState(() => _page--)
+                                  : null,
+                              child: const Text('上一页')),
+                          Text('第 $_page 页'),
+                          TextButton(
+                              onPressed: _page * _pageSize < result.total
+                                  ? () => setState(() => _page++)
+                                  : null,
+                              child: const Text('下一页')),
+                        ])),
+            ]);
           },
         ),
       ),

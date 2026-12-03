@@ -31,6 +31,18 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(inquiryDetailProvider(widget.inquiryId));
+    final currentUserId = ref.watch(
+      authControllerProvider.select((state) => state.user?.userId),
+    );
+    final canClose = detailAsync.maybeWhen(
+      data: (inquiry) =>
+          currentUserId != null &&
+          inquiry.buyerId == currentUserId &&
+          (inquiry.status == InquiryStatus.pending ||
+              inquiry.status == InquiryStatus.quoted ||
+              inquiry.status == InquiryStatus.rejected),
+      orElse: () => false,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -38,6 +50,67 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
         elevation: 0.5,
+        actions: [
+          if (canClose)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: PopupMenuButton<bool>(
+                tooltip: '更多操作',
+                enabled: !_operating,
+                position: PopupMenuPosition.under,
+                offset: const Offset(0, 8),
+                color: AppColors.card,
+                surfaceTintColor: Colors.transparent,
+                elevation: 3,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(AppRadius.rSmall),
+                  ),
+                  side: BorderSide(color: AppColors.divider),
+                ),
+                clipBehavior: Clip.antiAlias,
+                onSelected: (_) => _closeInquiry(),
+                itemBuilder: (_) => const [
+                  PopupMenuItem<bool>(
+                    value: true,
+                    height: 44,
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.close, color: AppColors.text2, size: 18),
+                        SizedBox(width: 8),
+                        Text(
+                          '关闭询盘',
+                          style: TextStyle(color: AppColors.text1, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: Ink(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.fill,
+                        borderRadius: BorderRadius.circular(AppRadius.rSmall),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Icon(
+                        Icons.more_horiz,
+                        color: _operating ? AppColors.text3 : AppColors.text1,
+                        size: 20,
+                        semanticLabel: '更多操作',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const LoadingView(),
@@ -45,23 +118,20 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
           message: '加载失败: $e',
           onRetry: () => ref.invalidate(inquiryDetailProvider(widget.inquiryId)),
         ),
-        data: (inquiry) => _buildContent(inquiry),
+        data: (inquiry) => _buildContent(inquiry, currentUserId),
       ),
     );
   }
 
-  Widget _buildContent(Inquiry inquiry) {
-    // 从 auth provider 获取当前用户ID
-    final authState = ref.watch(authControllerProvider);
-    final currentUserId = authState.user?.userId;
-
+  Widget _buildContent(Inquiry inquiry, int? currentUserId) {
     // 根据当前用户ID与询盘中的 buyerId/sellerId 比对判断角色
     // 一个用户可以同时是买方和卖方，具体在某笔询盘中扮演哪个角色取决于ID比对
     final isBuyerInThisInquiry = inquiry.buyerId == currentUserId;
     final isSellerInThisInquiry = inquiry.sellerId == currentUserId;
 
     // 异常情况：当前用户既不是买方也不是卖方（不应发生，后端会拦截）
-    if (!isBuyerInThisInquiry && !isSellerInThisInquiry) {
+    if (currentUserId == null ||
+        (!isBuyerInThisInquiry && !isSellerInThisInquiry)) {
       return const ErrorView(message: '无权查看此询盘');
     }
 
@@ -112,11 +182,11 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
           ),
         ),
 
-        // 底部操作栏
-        _buildActionBar(inquiry, isBuyerInThisInquiry, isSellerInThisInquiry),
-
-        // 底部聊天按钮（询盘被接受后解锁）
-        _buildChatBar(inquiry, isBuyerInThisInquiry),
+        _buildActionBar(
+          inquiry,
+          isBuyerInThisInquiry: isBuyerInThisInquiry,
+          isSellerInThisInquiry: isSellerInThisInquiry,
+        ),
       ],
     );
   }
@@ -368,108 +438,75 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
   }
 
   Widget _buildActionBar(
-    Inquiry inquiry,
-    bool isBuyerInThisInquiry,
-    bool isSellerInThisInquiry,
-  ) {
-    // 待处理/议价中/已拒绝可关闭（对齐后端 closeInquiry 前置状态）
-    final canClose = inquiry.status == InquiryStatus.pending ||
-        inquiry.status == InquiryStatus.quoted ||
-        inquiry.status == InquiryStatus.rejected;
-    if (!canClose) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        border: Border(top: BorderSide(color: AppColors.divider)),
-      ),
-      child: SafeArea(
-        child: Row(
-          children: [
-            if (isBuyerInThisInquiry) ...[
-              // 买方可以关闭
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _operating ? null : () => _closeInquiry(),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.text2,
-                    side: const BorderSide(color: AppColors.divider),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('关闭询盘'),
-                ),
-              ),
-            ],
-            if (isSellerInThisInquiry && inquiry.status == InquiryStatus.pending) ...[
-              // 卖方可以接受/拒绝（仅待处理时，接受即进入议价中）
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _operating ? null : () => _rejectInquiry(),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    side: const BorderSide(color: AppColors.danger),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('拒绝'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _operating ? null : () => _acceptInquiry(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('接受'),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 底部聊天按钮栏：询盘被接受（议价中/已达成）后双方才可联系；
-  /// 待处理时发起方等待对方接受、收到方须先接受，已拒绝/已关闭不可再联系
-  Widget _buildChatBar(Inquiry inquiry, bool isBuyerInThisInquiry) {
+    Inquiry inquiry, {
+    required bool isBuyerInThisInquiry,
+    required bool isSellerInThisInquiry,
+  }) {
     final status = inquiry.status;
     final canChat =
         status == InquiryStatus.quoted || status == InquiryStatus.deal;
-    final label = canChat
+    final canRespond = isSellerInThisInquiry && status == InquiryStatus.pending;
+    final chatLabel = canChat
         ? '联系对方'
         : status == InquiryStatus.pending
             ? (isBuyerInThisInquiry ? '等待对方接受询盘' : '接受询盘后可联系对方')
             : '询盘已结束，无法联系对方';
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(AppRadius.rSmall)),
+    );
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
         color: AppColors.card,
         border: Border(top: BorderSide(color: AppColors.divider)),
       ),
       child: SafeArea(
-        child: SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: canChat ? (_operating ? null : _startChat) : null,
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(label),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: AppColors.fill,
-              disabledForegroundColor: AppColors.text3,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              IconButton.outlined(
+                onPressed: canChat && !_operating ? _startChat : null,
+                tooltip: chatLabel,
+                icon: Icon(Icons.chat_bubble_outline, semanticLabel: chatLabel),
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  foregroundColor: AppColors.text1,
+                  backgroundColor: AppColors.primaryTint,
+                  disabledForegroundColor: AppColors.text3,
+                  disabledBackgroundColor: AppColors.fill,
+                  side: const BorderSide(color: AppColors.divider),
+                  shape: shape,
+                ),
               ),
-            ),
+              if (canRespond) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _operating ? null : _rejectInquiry,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      foregroundColor: AppColors.danger,
+                      side: const BorderSide(color: AppColors.danger),
+                      shape: shape,
+                    ),
+                    child: const Text('拒绝'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _operating ? null : _acceptInquiry,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      shape: shape,
+                    ),
+                    child: const Text('接受'),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -535,7 +572,7 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
       ),
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true || _operating) return;
 
     setState(() => _operating = true);
     try {

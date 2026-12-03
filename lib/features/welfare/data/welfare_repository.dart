@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../user_center/data/paged_data.dart';
 import 'recharge_models.dart';
 import 'welfare_models.dart';
 
@@ -30,13 +31,14 @@ class WelfareRepository {
   }
 
   /// 积分明细。
-  Future<List<PointsRecord>> pointsRecords(int userId) async {
+  Future<PagedData<PointsRecord>> pointsRecords(int userId, {required int page, required int pageSize}) async {
     final data = await _api.get<Map<String, dynamic>>(
       '/welfare/points/records',
-      query: {'userId': userId},
+      query: {'userId': userId, 'pageNum': page, 'pageSize': pageSize},
       parser: _map,
     );
-    return _parseList(data, 'records', PointsRecord.fromJson);
+    final list = _parseList(data, 'records', PointsRecord.fromJson);
+    return PagedData(total: (data?['total'] as num?)?.toInt() ?? list.length, list: list);
   }
 
   /// 广告任务列表。

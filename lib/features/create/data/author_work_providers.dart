@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../user_center/data/paged_data.dart';
 import 'author_work_models.dart';
 import 'author_work_repository.dart';
 import 'work_character_models.dart';
@@ -11,12 +12,14 @@ final authorWorkRepositoryProvider = Provider<AuthorWorkRepository>(
   (ref) => AuthorWorkRepository(ref.watch(apiClientProvider)),
 );
 
-/// 我的作品列表；key 为状态筛选（all / draft / reviewing / revision / rejected / published）。
-///
-/// 列表不分页，服务端按审核派生状态过滤；创建 / 保存 / 提交后由页面 invalidate 刷新。
-final myWorksProvider =
-    FutureProvider.autoDispose.family<List<AuthorWorkItem>, String>(
-  (ref, status) => ref.watch(authorWorkRepositoryProvider).listWorks(status: status),
+/// 我的作品按审核状态和所需页码查询。
+final myWorksPageProvider = FutureProvider.autoDispose.family<
+    PagedData<AuthorWorkItem>, ({String status, int page, int pageSize})>(
+  (ref, query) => ref.watch(authorWorkRepositoryProvider).pageWorks(
+        status: query.status,
+        page: query.page,
+        pageSize: query.pageSize,
+      ),
 );
 
 /// 作品工作台详情（单一数据源：作品 + 章节 + 最近审核）。
@@ -28,10 +31,25 @@ final authorWorkDetailProvider =
   (ref, workId) => ref.watch(authorWorkRepositoryProvider).workDetail(workId),
 );
 
+final authorWorkCatalogProvider =
+    FutureProvider.autoDispose.family<AuthorWorkDetail, int>(
+  (ref, workId) => ref
+      .watch(authorWorkRepositoryProvider)
+      .workDetail(workId, includeChapterContent: false),
+);
+
+final authorWorkEditorProvider = FutureProvider.autoDispose.family<
+    AuthorWorkDetail, ({int workId, int chapterId})>(
+  (ref, query) => ref.watch(authorWorkRepositoryProvider).workDetail(
+    query.workId, editorChapterId: query.chapterId,
+  ),
+);
+
 /// 审核记录列表（审核历史 + 管理员意见）。
 final authorReviewRecordsProvider =
     FutureProvider.autoDispose.family<List<ReviewRecordItem>, int>(
-  (ref, workId) => ref.watch(authorWorkRepositoryProvider).reviewRecords(workId),
+  (ref, workId) =>
+      ref.watch(authorWorkRepositoryProvider).reviewRecords(workId),
 );
 
 /// 作品角色列表（含未设置头像的人物）。
@@ -40,7 +58,8 @@ final authorReviewRecordsProvider =
 /// 由页面 `ref.invalidate(workCharactersProvider(workId))` 刷新。
 final workCharactersProvider =
     FutureProvider.autoDispose.family<List<WorkCharacter>, int>(
-  (ref, workId) => ref.watch(authorWorkRepositoryProvider).listCharacters(workId),
+  (ref, workId) =>
+      ref.watch(authorWorkRepositoryProvider).listCharacters(workId),
 );
 
 /// 预置动漫头像库（全局缓存，选择弹层共用）。

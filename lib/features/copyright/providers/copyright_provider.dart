@@ -339,35 +339,6 @@ class CopyrightProvider extends ChangeNotifier {
     }
   }
 
-  // ==================== 我的作品列表 ====================
-
-  List<MyWorkBrief> _myWorks = [];
-  List<MyWorkBrief> get myWorks => _myWorks;
-
-  bool _worksLoading = false;
-  bool get worksLoading => _worksLoading;
-
-  String? _worksError;
-  String? get worksError => _worksError;
-
-  /// 加载我的作品列表
-  Future<void> loadMyWorks() async {
-    _worksLoading = true;
-    _worksError = null;
-    notifyListeners();
-
-    try {
-      _myWorks = await _apiService.getMyWorks();
-      _worksError = null;
-    } catch (e) {
-      _myWorks = [];
-      _worksError = e.toString();
-    } finally {
-      _worksLoading = false;
-      notifyListeners();
-    }
-  }
-
   /// 重置状态
   void reset() {
     _applications = [];
@@ -384,8 +355,6 @@ class CopyrightProvider extends ChangeNotifier {
     _currentPurchased = null;
     _purchasedDetailError = null;
     _centers = [];
-    _myWorks = [];
-    _worksError = null;
     notifyListeners();
   }
 

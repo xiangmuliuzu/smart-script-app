@@ -44,7 +44,7 @@ final workBlueprintSessionProvider =
 final workBlueprintProvider =
     FutureProvider.autoDispose.family<StoryBlueprint, int>((ref, workId) async {
   final repo = ref.watch(blueprintRepositoryProvider);
-  final detail = await ref.watch(authorWorkDetailProvider(workId).future);
+  final detail = await ref.watch(authorWorkCatalogProvider(workId).future);
   WorkLedger ledger;
   try {
     ledger = await ref.watch(workLedgerProvider(workId).future);

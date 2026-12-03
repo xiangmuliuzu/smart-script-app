@@ -86,8 +86,10 @@ final copyrightStatusProvider = FutureProvider.autoDispose.family<bool, int>(
 
 /// 按询盘ID查询报价列表
 final appQuoteListProvider = FutureProvider.autoDispose
-    .family<List<Quote>, int>(
-  (ref, inquiryId) => ref.watch(tradeRepositoryProvider).listQuotesByInquiry(inquiryId),
+    .family<PagedData<Quote>, ({int inquiryId, int page, int pageSize})>(
+  (ref, query) => ref.watch(tradeRepositoryProvider).pageQuotesByInquiry(
+    query.inquiryId, pageNum: query.page, pageSize: query.pageSize,
+  ),
 );
 
 /// 按询盘ID查询最新报价（用于聊天页议价卡片）

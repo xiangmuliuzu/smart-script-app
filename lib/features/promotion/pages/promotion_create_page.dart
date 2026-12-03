@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -15,9 +16,18 @@ import '../../../core/widgets/app_toast.dart';
 import '../../bookstore/widgets/bookstore_widgets.dart';
 import '../../create/data/author_work_models.dart';
 import '../../create/data/author_work_providers.dart';
+import '../../user_center/data/paged_data.dart';
 import '../data/promotion_models.dart';
 import '../data/promotion_providers.dart';
 import '../widgets/promotion_widgets.dart';
+
+const _workPageSize = 12;
+final _promotionWorksProvider = FutureProvider.autoDispose.family<
+    PagedData<AuthorWorkItem>, ({String keyword, int page})>(
+  (ref, query) => ref.watch(authorWorkRepositoryProvider).pageWorks(
+    status: 'published', shelfStatus: 'on_shelf', keyword: query.keyword, page: query.page, pageSize: _workPageSize,
+  ),
+);
 
 /// 申请推广四步向导：选择作品 → 选资源位 → 选时段 → 确认提交。
 ///
@@ -43,6 +53,9 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
 
   int _step = 0;
   int? _workId;
+  AuthorWorkItem? _selectedWork;
+  int _workPage = 1;
+  Timer? _workSearchTimer;
   String _slotType = 'hot';
   int? _slotNo;
   int _days = 7;
@@ -63,6 +76,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
 
   @override
   void dispose() {
+    _workSearchTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -72,10 +86,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
 
   @override
   Widget build(BuildContext context) {
-    final worksAsync = ref.watch(myWorksProvider('all'));
     final slotsAsync = ref.watch(promotionSlotsProvider(_slotType));
-    final works = worksAsync.valueOrNull ?? const <AuthorWorkItem>[];
-    final selectedWork = _findWork(works);
     final slot = slotsAsync.valueOrNull?.slotByNo(_slotNo);
     final pricePerDay = slot?.pricePerDay ?? 0;
     final total = pricePerDay * _days;
@@ -113,11 +124,11 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
                 children: [
-                  if (_step == 0) _buildWorkStep(worksAsync),
+                  if (_step == 0) _buildWorkStep(),
                   if (_step == 1) _buildSlotStep(slotsAsync),
                   if (_step == 2) _buildPeriodStep(slot, pricePerDay, total),
                   if (_step == 3)
-                    _buildConfirmStep(selectedWork, slot, pricePerDay, total),
+                    _buildConfirmStep(_selectedWork, slot, pricePerDay, total),
                 ],
               ),
             ),
@@ -130,7 +141,8 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
 
   // ===================== 第 1 步：选择作品 =====================
 
-  Widget _buildWorkStep(AsyncValue<List<AuthorWorkItem>> worksAsync) {
+  Widget _buildWorkStep() {
+    final provider = _promotionWorksProvider((keyword: _keyword, page: _workPage));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -138,17 +150,14 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
         const SizedBox(height: 14),
         const _SectionTitle('可申请推广的作品（仅本人已上架）'),
         const SizedBox(height: 8),
-        worksAsync.when(
+        ref.watch(provider).when(
           loading: () => const _InlineLoading(),
           error: (error, _) => _InlineError(
             message: error is ApiException ? error.message : '加载作品失败',
-            onRetry: () => ref.invalidate(myWorksProvider),
+            onRetry: () => ref.invalidate(provider),
           ),
           data: (works) {
-            final visible = _keyword.isEmpty
-                ? works
-                : works.where((work) => work.title.contains(_keyword)).toList();
-            if (visible.isEmpty) {
+            if (works.list.isEmpty && _workPage == 1) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Text(
@@ -159,7 +168,13 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
             }
             return Column(
               children: [
-                for (final work in visible) _buildWorkRow(work),
+                for (final work in works.list) _buildWorkRow(work),
+                if (_workPage > 1 || _workPage * _workPageSize < works.total)
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    TextButton(onPressed: _workPage > 1 ? () => setState(() => _workPage--) : null, child: const Text('上一页')),
+                    Text('第 $_workPage 页'),
+                    TextButton(onPressed: _workPage * _workPageSize < works.total ? () => setState(() => _workPage++) : null, child: const Text('下一页')),
+                  ]),
               ],
             );
           },
@@ -187,7 +202,12 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
           Expanded(
             child: TextField(
               controller: _searchController,
-              onChanged: (value) => setState(() => _keyword = value.trim()),
+              onChanged: (value) {
+                _workSearchTimer?.cancel();
+                _workSearchTimer = Timer(const Duration(milliseconds: 180), () {
+                  setState(() { _keyword = value.trim(); _workPage = 1; });
+                });
+              },
               style: const TextStyle(fontSize: 12.5, color: AppColors.text1),
               decoration: const InputDecoration(
                 isCollapsed: true,
@@ -211,7 +231,7 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
       opacity: published ? 1 : 0.55,
       child: GestureDetector(
         onTap: published
-            ? () => setState(() => _workId = work.workId)
+            ? () => setState(() { _workId = work.workId; _selectedWork = work; })
             : () => showAppToast(context, '未上架作品不可申请推广'),
         child: Container(
           margin: const EdgeInsets.only(bottom: 9),
@@ -1090,13 +1110,6 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
       case 2:
         setState(() => _step = 3);
     }
-  }
-
-  AuthorWorkItem? _findWork(List<AuthorWorkItem> works) {
-    for (final work in works) {
-      if (work.workId == _workId) return work;
-    }
-    return null;
   }
 
   String _periodText() {

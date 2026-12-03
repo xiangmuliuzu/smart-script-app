@@ -102,6 +102,7 @@ class WorkChapterTab extends ConsumerWidget {
           .read(authorWorkRepositoryProvider)
           .deleteChapter(chapter.chapterId);
       ref.invalidate(authorWorkDetailProvider(workId));
+      ref.invalidate(authorWorkCatalogProvider(workId));
       return true;
     } on ApiException catch (e) {
       if (context.mounted) {

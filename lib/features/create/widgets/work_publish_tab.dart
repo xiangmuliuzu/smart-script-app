@@ -58,9 +58,10 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
     try {
       await ref.read(authorWorkRepositoryProvider).submitReview(widget.workId);
       ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
       ref.invalidate(authorReviewRecordsProvider(widget.workId));
       // 失效整个 family，覆盖 all/draft/reviewing/revision/rejected/published（审核通过）。
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(myWorksPageProvider);
       if (!mounted) return;
       _toast('已提交审核');
     } on ApiException catch (e) {
@@ -103,7 +104,8 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
           .read(authorWorkRepositoryProvider)
           .changeShelfStatus(widget.workId, nextStatus);
       ref.invalidate(authorWorkDetailProvider(widget.workId));
-      ref.invalidate(myWorksProvider);
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
+      ref.invalidate(myWorksPageProvider);
       if (!mounted) return;
       _toast(onShelf ? '作品已下架' : '作品已上架到书城');
     } on ApiException catch (e) {

@@ -249,6 +249,7 @@ void main() {
 
     // 概要 Tab：有概要与 AI 提示位置。
     expect(find.textContaining('/ 500 字'), findsOneWidget);
+    expect(api.requests.where((r) => r.path.endsWith('/storyboards')), isEmpty);
 
     await tester.tap(find.text('正文'));
     await tester.pump();
@@ -256,8 +257,10 @@ void main() {
     expect(find.byType(TextField).last, findsOneWidget);
 
     await tester.tap(find.text('分镜'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('还没有分镜'), findsOneWidget);
+    final storyboardRequest = api.requests.singleWhere((r) => r.path.endsWith('/storyboards'));
+    expect(storyboardRequest.queryParameters['chapterId'], 55);
     expect(find.text('✦ AI 按正文拆镜'), findsOneWidget);
     expect(find.text('自己写'), findsOneWidget);
 
@@ -314,7 +317,7 @@ void main() {
     await _pump(tester, api, chapterId: 55, aiRepository: repo);
 
     await tester.tap(find.text('分镜'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('还没有分镜'), findsOneWidget);
     await tester.tap(find.text('✦ AI 按正文拆镜'));
     await tester.pumpAndSettle();

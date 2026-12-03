@@ -110,7 +110,7 @@ class StoryboardReadPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = workStoryboardsProvider(workId);
+    final provider = storyboardReadProvider((workId: workId, storyboardId: storyboardId));
     return Scaffold(
       backgroundColor: AppColors.card,
       appBar: AppBar(title: const Text('分镜阅读')),

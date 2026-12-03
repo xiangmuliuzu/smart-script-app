@@ -108,7 +108,7 @@ Future<void> _pump(WidgetTester tester, {GoRouter? router}) async {
       : MaterialApp.router(routerConfig: router);
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      authorWorkDetailProvider(7).overrideWith((ref) async => _detail),
+      authorWorkCatalogProvider(7).overrideWith((ref) async => _detail),
       workChapterMetaProvider(7).overrideWith((ref) async => _metas),
     ],
     child: child,
@@ -190,7 +190,7 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(ProviderScope(
       overrides: [
-        authorWorkDetailProvider(7).overrideWith((ref) async => _detail),
+        authorWorkCatalogProvider(7).overrideWith((ref) async => _detail),
         workChapterMetaProvider(7)
             .overrideWith((ref) async => ChapterMetaTable.empty),
         authorWorkRepositoryProvider.overrideWithValue(repository),

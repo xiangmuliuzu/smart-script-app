@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../create/data/author_work_models.dart';
 import '../create/data/author_work_providers.dart';
+import '../create/widgets/author_work_picker.dart';
 import '../welfare/data/welfare_providers.dart';
 import 'ai_quota_dialog.dart';
 import 'data/ai_models.dart';
@@ -39,6 +40,7 @@ class _AiOutlinePageState extends ConsumerState<AiOutlinePage> {
   double _episodeMinutes = 1;
   // 要续写的作品；未选不能生成（本页只做续写，起稿走 AI 创作页）。
   int? _workId;
+  String? _workTitle;
   int? _skillId;
   String? _model;
 
@@ -82,7 +84,7 @@ class _AiOutlinePageState extends ConsumerState<AiOutlinePage> {
       var chapters = const <AuthorChapterItem>[];
       try {
         chapters =
-            (await ref.read(authorWorkRepositoryProvider).workDetail(workId))
+            (await ref.read(authorWorkRepositoryProvider).workDetail(workId, includeChapterContent: false))
                 .chapters;
       } catch (_) {}
       var maxNo = 0;
@@ -175,8 +177,6 @@ class _AiOutlinePageState extends ConsumerState<AiOutlinePage> {
 
   @override
   Widget build(BuildContext context) {
-    final worksAsync = ref.watch(myWorksProvider('all'));
-    final works = worksAsync.valueOrNull ?? const <AuthorWorkItem>[];
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -188,9 +188,15 @@ class _AiOutlinePageState extends ConsumerState<AiOutlinePage> {
         padding: const EdgeInsets.all(12),
         children: [
           _InputCard(
-            works: works,
-            workId: _workId,
-            onWorkChanged: (value) => setState(() => _workId = value),
+            workTitle: _workTitle,
+            onPickWork: () async {
+              final picked = await showAuthorWorkPicker(context);
+              if (!mounted || picked == null) return;
+              setState(() {
+                _workId = picked.workId;
+                _workTitle = picked.title.isEmpty ? '未命名作品' : picked.title;
+              });
+            },
             inspiration: _inspiration,
             episodes: _episodes,
             episodeMinutes: _episodeMinutes,
@@ -271,9 +277,8 @@ class _StreamingCard extends StatelessWidget {
 /// 输入表单卡。
 class _InputCard extends StatelessWidget {
   const _InputCard({
-    required this.works,
-    required this.workId,
-    required this.onWorkChanged,
+    required this.workTitle,
+    required this.onPickWork,
     required this.inspiration,
     required this.episodes,
     required this.episodeMinutes,
@@ -286,9 +291,8 @@ class _InputCard extends StatelessWidget {
     required this.onGenerate,
   });
 
-  final List<AuthorWorkItem> works;
-  final int? workId;
-  final ValueChanged<int?> onWorkChanged;
+  final String? workTitle;
+  final VoidCallback onPickWork;
   final TextEditingController inspiration;
   final TextEditingController episodes;
   final double episodeMinutes;
@@ -314,23 +318,10 @@ class _InputCard extends StatelessWidget {
         children: [
           const _Label(text: '续写作品'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            value: workId,
-            isExpanded: true,
-            items: [
-              for (final work in works)
-                DropdownMenuItem(
-                  value: work.workId,
-                  child: Text(
-                    work.title.isEmpty ? '作品 #${work.workId}' : work.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: loading ? null : onWorkChanged,
-            decoration: _inputDecoration(
-                works.isEmpty ? '还没有作品，请先到 AI 创作页新建' : '选择要接着写的作品'),
+          SizedBox(width: double.infinity, child: OutlinedButton(
+            onPressed: loading ? null : onPickWork,
+            child: Text(workTitle ?? '选择要接着写的作品', maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
           ),
           const SizedBox(height: 16),
           const _Label(text: '你的要求'),

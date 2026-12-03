@@ -8,6 +8,8 @@ import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_time.dart';
 import '../../../core/services/native_file_picker.dart';
+import '../../create/data/author_work_models.dart';
+import '../../create/widgets/author_work_picker.dart';
 import '../data/copyright_models.dart';
 import '../data/copyright_providers.dart';
 import '../providers/copyright_provider.dart';
@@ -57,7 +59,7 @@ class _CopyrightFormPageState extends ConsumerState<CopyrightFormPage> {
   final _formKey = GlobalKey<FormState>();
   
   // 表单字段
-  MyWorkBrief? _selectedWork;
+  AuthorWorkItem? _selectedWork;
   String _workType = 'literary';
   CopyrightCenter? _selectedCenter;
   DateTime? _completeTime;
@@ -97,11 +99,7 @@ class _CopyrightFormPageState extends ConsumerState<CopyrightFormPage> {
 
     switch (widget.mode) {
       case CopyrightFormMode.create:
-        // 新建模式：加载作品列表和版权中心
-        await Future.wait([
-          provider.loadMyWorks(),
-          provider.loadActiveCenters(),
-        ]);
+        await provider.loadActiveCenters();
         break;
 
       case CopyrightFormMode.resubmit:
@@ -375,11 +373,6 @@ class _CopyrightFormPageState extends ConsumerState<CopyrightFormPage> {
   }
 
   Widget _buildWorkSelector() {
-    final provider = ref.watch(copyrightProvider);
-    final works = provider.myWorks;
-    final loading = provider.worksLoading;
-    final error = provider.worksError;
-
     return Card(
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -406,58 +399,15 @@ class _CopyrightFormPageState extends ConsumerState<CopyrightFormPage> {
               ],
             ),
             const SizedBox(height: 12),
-            if (loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (error != null)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '作品列表加载失败，请重试',
-                    style: TextStyle(color: Colors.redAccent, fontSize: 13),
-                  ),
-                  TextButton(
-                    onPressed: () => ref.read(copyrightProvider).loadMyWorks(),
-                    child: const Text('重新加载'),
-                  ),
-                ],
-              )
-            else if (works.isEmpty)
-              const Text(
-                '暂无可选作品。请先在「创作」中创建作品后再来申请版权。',
-                style: TextStyle(color: AppColors.text3, fontSize: 13),
-              )
-            else
-              DropdownButtonFormField<MyWorkBrief>(
-                value: _selectedWork != null &&
-                        works.any((w) => w.workId == _selectedWork!.workId)
-                    ? works.firstWhere((w) => w.workId == _selectedWork!.workId)
-                    : null,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  hintText: '请选择要申请版权的作品',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                items: works
-                    .map((work) => DropdownMenuItem(
-                          value: work,
-                          child: Text(
-                            work.workName.isEmpty ? '作品 #${work.workId}' : work.workName,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ))
-                    .toList(),
-                onChanged: (work) {
-                  setState(() {
-                    _selectedWork = work;
-                  });
-                  _refreshFeeQuote();
-                },
-              ),
+            SizedBox(width: double.infinity, child: OutlinedButton(
+              onPressed: _loading ? null : () async {
+                final work = await showAuthorWorkPicker(context);
+                if (!mounted || work == null) return;
+                setState(() => _selectedWork = work);
+                _refreshFeeQuote();
+              },
+              child: Text(_selectedWork?.title ?? '请选择要申请版权的作品', maxLines: 1, overflow: TextOverflow.ellipsis),
+            )),
           ],
         ),
       ),

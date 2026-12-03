@@ -23,6 +23,8 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String? _statusFilter;
+  static const _pageSize = 10;
+  final _pagesByRole = <String, int>{};
 
   @override
   void initState() {
@@ -69,8 +71,10 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildInquiryList('buyer'),
-                _buildInquiryList('seller'),
+                Consumer(
+                    builder: (_, ref, __) => _buildInquiryList(ref, 'buyer')),
+                Consumer(
+                    builder: (_, ref, __) => _buildInquiryList(ref, 'seller')),
               ],
             ),
           ),
@@ -116,7 +120,10 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
       child: FilterChip(
         label: Text(label),
         selected: selected,
-        onSelected: (_) => setState(() => _statusFilter = value),
+        onSelected: (_) => setState(() {
+          _statusFilter = value;
+          _pagesByRole.clear();
+        }),
         selectedColor: AppColors.primaryTint,
         checkmarkColor: AppColors.primary,
         labelStyle: TextStyle(
@@ -126,12 +133,12 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
     );
   }
 
-  Widget _buildInquiryList(String role) {
+  Widget _buildInquiryList(WidgetRef ref, String role) {
     final params = InquiryListParams(
       role: role,
       status: _statusFilter,
       pageNum: 1,
-      pageSize: 20,
+      pageSize: _pageSize,
     );
     final listAsync = ref.watch(inquiryListProvider(params));
 
@@ -145,14 +152,66 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
         if (pagedData.list.isEmpty) {
           return const EmptyView(message: '暂无询盘记录');
         }
+        final rows = {for (final row in pagedData.list) row.inquiryId: row};
+        final lastPage = _pagesByRole[role] ?? 1;
+        var hasMore = rows.length < pagedData.total;
+        var loadingMore = false;
+        var loadFailed = false;
+        for (var page = 2; page <= lastPage && hasMore; page++) {
+          final next =
+              ref.watch(inquiryListProvider(params.copyWith(pageNum: page)));
+          final items = next.valueOrNull?.list;
+          loadingMore = next.isLoading;
+          loadFailed = next.hasError;
+          if (items == null) break;
+          for (final row in items) {
+            rows[row.inquiryId] = row;
+          }
+          hasMore = items.isNotEmpty && rows.length < pagedData.total;
+        }
+        final inquiries = rows.values.toList();
+        void loadMore() {
+          if (!hasMore || loadingMore) return;
+          loadingMore = true;
+          if (loadFailed) {
+            ref.invalidate(
+                inquiryListProvider(params.copyWith(pageNum: lastPage)));
+          } else {
+            setState(() => _pagesByRole[role] = lastPage + 1);
+          }
+        }
+
         return RefreshIndicator(
-          onRefresh: () async => ref.invalidate(inquiryListProvider(params)),
-          child: ListView.builder(
-            itemCount: pagedData.list.length,
-            itemBuilder: (context, index) {
-              final inquiry = pagedData.list[index];
-              return _buildInquiryCard(inquiry, role);
+          onRefresh: () async {
+            setState(() => _pagesByRole.remove(role));
+            await WidgetsBinding.instance.endOfFrame;
+            if (!mounted) return;
+            ref.invalidate(inquiryListProvider(params));
+            await ref.read(inquiryListProvider(params).future);
+          },
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (event) {
+              if (!loadFailed && event.metrics.extentAfter < 160) loadMore();
+              return false;
             },
+            child: ListView.builder(
+              key: ValueKey((role, _statusFilter)),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: inquiries.length + (hasMore ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index < inquiries.length) {
+                  return _buildInquiryCard(inquiries[index], role);
+                }
+                return Center(
+                  child: loadingMore
+                      ? const CircularProgressIndicator()
+                      : TextButton(
+                          onPressed: loadMore,
+                          child: Text(loadFailed ? '加载失败，点击重试' : '加载更多'),
+                        ),
+                );
+              },
+            ),
           ),
         );
       },
@@ -167,9 +226,12 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
           final result = await context.push<bool>(
             '${RoutePath.inquiryDetail}?id=${inquiry.inquiryId}',
           );
-          if (result == true) {
-            // 刷新列表：整族失效，命中当前带筛选/分页参数的实例
-            ref.invalidate(inquiryListProvider);
+          if (result == true && mounted) {
+            setState(() => _pagesByRole.remove(role));
+            await WidgetsBinding.instance.endOfFrame;
+            if (mounted) ref.invalidate(inquiryListProvider(InquiryListParams(
+              role: role, status: _statusFilter, pageNum: 1, pageSize: _pageSize,
+            )));
           }
         },
         borderRadius: BorderRadius.circular(12),
@@ -203,7 +265,8 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
                   const SizedBox(width: 4),
                   Text(
                     inquiry.inquiryNo ?? '-',
-                    style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.text3),
                   ),
                 ],
               ),
@@ -239,11 +302,13 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
                       ),
                     ),
                   ),
-                  const Icon(Icons.access_time, size: 14, color: AppColors.text3),
+                  const Icon(Icons.access_time,
+                      size: 14, color: AppColors.text3),
                   const SizedBox(width: 4),
                   Text(
                     formatDate(inquiry.createdAt),
-                    style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.text3),
                   ),
                 ],
               ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/providers/auth_providers.dart';
 import '../../ai/data/ai_providers.dart';
+import '../../user_center/data/paged_data.dart';
 import 'recharge_models.dart';
 import 'welfare_models.dart';
 import 'welfare_repository.dart';
@@ -26,10 +27,11 @@ final pointsBalanceProvider = FutureProvider<PointsBalance>((ref) {
 });
 
 /// 积分明细。
-final pointsRecordsProvider = FutureProvider<List<PointsRecord>>((ref) {
+final pointsRecordsProvider = FutureProvider.autoDispose.family<
+    PagedData<PointsRecord>, ({int page, int pageSize})>((ref, query) {
   final userId = currentUserId(ref);
   if (userId == 0) throw StateError('未登录');
-  return ref.watch(welfareRepositoryProvider).pointsRecords(userId);
+  return ref.watch(welfareRepositoryProvider).pointsRecords(userId, page: query.page, pageSize: query.pageSize);
 });
 
 /// 广告任务列表。

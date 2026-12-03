@@ -79,7 +79,7 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
       final doneChanged = job != null && job.doneCount != _lastJobDone;
       if (doneChanged) {
         _lastJobDone = job.doneCount;
-        ref.invalidate(authorWorkDetailProvider(widget.workId));
+        ref.invalidate(authorWorkCatalogProvider(widget.workId));
         ref.invalidate(workChapterMetaProvider(widget.workId));
       }
       setState(() => _genJob = job);
@@ -158,7 +158,7 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
           // 本章资料保存失败不影响章节本身，可在章节页「AI 整理」重试。
         }
       }
-      ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
       ref.invalidate(workChapterMetaProvider(widget.workId));
       ref.invalidate(welfareAssetProvider);
       if (!mounted) return;
@@ -187,7 +187,7 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
   ) {
     return detail.chapters
         .where((chapter) =>
-            chapter.content.trim().isNotEmpty &&
+            (chapter.wordCount > 0 || chapter.content.trim().isNotEmpty) &&
             metas.of(chapter.chapterNo).isEmpty)
         .toList(growable: false);
   }
@@ -266,7 +266,7 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
     // 预先订阅一次积分：新建章节时要即时判断「积分不足 → 降级空白章」，
     // 只在点击时 ref.read 会拿到首次的 loading 态。
     ref.watch(welfareAssetProvider);
-    final detailAsync = ref.watch(authorWorkDetailProvider(widget.workId));
+    final detailAsync = ref.watch(authorWorkCatalogProvider(widget.workId));
     final metas = ref.watch(workChapterMetaProvider(widget.workId)).valueOrNull ??
         ChapterMetaTable.empty;
     return Scaffold(
@@ -280,7 +280,7 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
         loading: () => const LoadingView(message: '加载中'),
         error: (error, _) => ErrorView(
           message: error is ApiException ? error.message : '加载失败，请稍后重试',
-          onRetry: () => ref.invalidate(authorWorkDetailProvider(widget.workId)),
+          onRetry: () => ref.invalidate(authorWorkCatalogProvider(widget.workId)),
         ),
         data: (detail) => _buildBody(detail, metas),
       ),
