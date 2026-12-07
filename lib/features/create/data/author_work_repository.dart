@@ -84,6 +84,9 @@ class AuthorWorkRepository {
     String? cover,
     List<int>? tagIds,
     int? channelId,
+    double? priceNonExclusive,
+    double? priceExclusive,
+    double? priceAdaptation,
   }) async {
     final body = _compact({
       'title': title,
@@ -91,6 +94,9 @@ class AuthorWorkRepository {
       'cover': cover,
       'tagIds': tagIds,
       'channelId': channelId,
+      'priceNonExclusive': priceNonExclusive,
+      'priceExclusive': priceExclusive,
+      'priceAdaptation': priceAdaptation,
     });
     // 重新写回 summary：_compact 会丢弃空串，但后端支持把 summary 置空，
     // 故只要调用方显式传了 summary（含空串）就必须下发；其它字段语义不变。

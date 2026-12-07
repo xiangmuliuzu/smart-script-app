@@ -38,7 +38,10 @@ Future<void> _openSettings(WidgetTester tester, ScriptedApi api) async {
   ));
   await tester.tap(find.text('作品列表'));
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.text('删除作品'));
+  // 三档定价区块使删除按钮落在 ListView 首屏缓存之外，ensureVisible 找不到未构建项，
+  // 需先滚动直到目标进入树中。
+  await tester.scrollUntilVisible(find.text('删除作品'), 200,
+      scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
   await tester.tap(find.text('删除作品'));
   await tester.pumpAndSettle();

@@ -194,6 +194,18 @@ class TradeRepository {
     return (data == null || data.isEmpty) ? null : data;
   }
 
+  /// 按标价直购下单：金额由服务端按作品三档授权标价取，客户端只传作品与合作方式。
+  /// 返回 {orderId, orderNo, status, licenseType, workId, amount(分)}；同买家同档已有在售直购单时幂等复用。
+  Future<Map<String, dynamic>> createDirectOrder(int workId, String licenseType) async {
+    final data = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.appOrderDirectCreate,
+      data: <String, dynamic>{'workId': workId, 'licenseType': licenseType},
+      parser: _mapParser,
+    );
+    if (data == null || data['orderId'] == null) throw ApiException('下单失败，请稍后重试');
+    return data;
+  }
+
   /// APP买方付款（paying → delivering）。
   /// [refresh] 为 true 时服务端换新商户单号重新预下单，用于收款码失效后换码。
   Future<Map<String, dynamic>> appPayOrder(int orderId, {bool refresh = false}) async {

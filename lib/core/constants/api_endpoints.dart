@@ -378,6 +378,8 @@ class ApiEndpoints {
   static const String appQuoteLatest = '/trade/quote/latest';
   // 订单
   static const String appOrderList = '/trade/order/list';
+  /// 按标价直购下单（body: workId + licenseType，金额服务端按三档标价取）
+  static const String appOrderDirectCreate = '/trade/order/direct';
   static String appOrderById(int orderId) => '/trade/order/$orderId';
   static String appOrderByInquiry(int inquiryId) => '/trade/order/by-inquiry/$inquiryId';
   static String appOrderPay(int orderId) => '/trade/order/$orderId/pay';

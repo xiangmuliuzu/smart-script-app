@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/providers/auth_providers.dart';
 import '../../../core/router/auth_guard.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/storage/reading_progress_store.dart';
@@ -10,6 +11,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/avatar_url.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
+import '../../trade/data/trade_models.dart';
+import '../../trade/data/trade_providers.dart';
 import '../../user_center/data/user_center_providers.dart';
 import '../data/bookstore_models.dart';
 import '../data/content_providers.dart';
@@ -668,6 +671,16 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
   Widget build(BuildContext context) {
     final work = ref.watch(workDetailProvider(widget.workId)).valueOrNull;
     final progress = _progress;
+    final currentUserId = ref.watch(
+      authControllerProvider.select((state) => state.user?.userId),
+    );
+    // 直购入口：三档标价齐全、可交易、非免费、非自己的作品才展示；
+    // 游客 authorId 未知，照常展示，点击时由登录守卫拦截。
+    final canBuyNow = work != null &&
+        work.hasTierPricing &&
+        !work.isFree &&
+        work.tradeEnabled &&
+        (currentUserId == null || currentUserId != work.authorId);
 
     return Container(
       decoration: const BoxDecoration(
@@ -705,6 +718,19 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
               onTap: () => _onInquiryTap(work),
             ),
           ),
+          // 立即购买：按作者配置的三档标价直接成单，仅标价作品展示
+          if (canBuyNow) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: _TradeButton(
+                icon: Icons.shopping_bag_outlined,
+                label: '立即购买',
+                enabled: true,
+                onTap: () => _onBuyNowTap(work),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -734,6 +760,30 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
     }
     context.push(
       '${RoutePath.inquiryCreate}?workId=${work.workId}&title=${Uri.encodeComponent(work.title)}',
+    );
+  }
+
+  /// 立即购买：按合作方式所选档标价直购成单，成功后跳订单详情走付款/签署。
+  void _onBuyNowTap(BookItem? work) {
+    if (work == null) {
+      showAppToast(context, '作品信息加载中，请稍后重试');
+      return;
+    }
+    if (!AuthGuard.requireLogin(
+      context,
+      ref,
+      target: RoutePath.workDetailUrl(work.workId),
+    )) {
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetContext) => _BuyNowSheet(work: work),
     );
   }
 
@@ -778,6 +828,111 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
 ///
 /// [primary] 为 true 时作为主按钮（实心主色、加粗加高）；否则为次要按钮
 /// （浅底描边），用于「发起询盘」这类次级操作，形成视觉主次。
+/// 直购弹层：按作者配置的三档授权标价选择合作方式并下单。
+class _BuyNowSheet extends ConsumerStatefulWidget {
+  const _BuyNowSheet({required this.work});
+
+  final BookItem work;
+
+  @override
+  ConsumerState<_BuyNowSheet> createState() => _BuyNowSheetState();
+}
+
+class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
+  String _licenseType = LicenseType.nonExclusive;
+  bool _submitting = false;
+
+  static const List<(String, String)> _types = [
+    (LicenseType.nonExclusive, '非独家授权'),
+    (LicenseType.exclusive, '独家授权'),
+    (LicenseType.adaptation, '改编授权'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final work = widget.work;
+    final price = work.priceForLicenseType(_licenseType);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 20,
+        bottom: MediaQuery.of(context).padding.bottom + 16,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '按标价购买',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.text1),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '选择合作方式，按作者标价为 ${work.title.isEmpty ? '该作品' : work.title} 直接下单',
+            style: const TextStyle(fontSize: 12, color: AppColors.text3),
+          ),
+          const SizedBox(height: 8),
+          ..._types.map((item) => RadioListTile<String>(
+                title: Text(item.$2),
+                value: item.$1,
+                groupValue: _licenseType,
+                onChanged: _submitting
+                    ? null
+                    : (v) => setState(() => _licenseType = v ?? _licenseType),
+                contentPadding: EdgeInsets.zero,
+                activeColor: AppColors.primary,
+                secondary: priceLabelFor(item.$1),
+              )),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _submitting ? null : _submit,
+              child: _submitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text('立即购买 ¥${BookItem.formatYuan(price ?? work.price)}'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget priceLabelFor(String licenseType) {
+    final p = widget.work.priceForLicenseType(licenseType);
+    return Text(
+      p == null ? '议价' : '¥${BookItem.formatYuan(p)}',
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: p == null ? AppColors.text3 : AppColors.warning,
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    setState(() => _submitting = true);
+    try {
+      final data = await ref
+          .read(tradeRepositoryProvider)
+          .createDirectOrder(widget.work.workId, _licenseType);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      showAppToast(context, '下单成功');
+      context.push('${RoutePath.orderDetail}?id=${data['orderId']}');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      showAppToast(context, e is ApiException ? e.message : '下单失败，请稍后重试');
+    }
+  }
+}
+
 class _TradeButton extends StatelessWidget {
   const _TradeButton({
     required this.icon,

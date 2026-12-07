@@ -17,9 +17,9 @@ import 'work_delete_dialog.dart';
 
 /// 工作台 Tab2：作品设置。
 ///
-/// 标题 / 简介 / 封面 / 标签走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
+/// 标题 / 简介 / 封面 / 标签 / 三档授权定价走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
 /// 其中标签为全量覆盖（主分类 1 + 主题 2 + 角色 2 + 情节 2，最多 7 个）；标签墙体系下作品不再设置分类。
-/// 定价走 B 套 `PUT /content/works/{workId}`（updateWork，2.9.3 仅放行 price）。
+/// 三档定价需同时填写，后端把 price 同步为三档最低价（详情页展示「¥xx 起」，询盘/直购按档取价）。
 /// 封面从本地选图，先经 2.9.1 上传拿到 url，保存在「保存」时随基本信息提交。
 /// 编辑闸门：仅审核中锁定，其余状态（含审核通过）均可保存；审核通过作品改动后需重新提交审核。
 class WorkSettingsTab extends ConsumerStatefulWidget {
@@ -37,7 +37,14 @@ const int _kMaxWorkTags = 7;
 class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _summaryCtrl;
-  late final TextEditingController _priceCtrl;
+
+  /// 三档授权定价（元）：非独家 / 独家 / 改编。
+  late final TextEditingController _nonExclusiveCtrl;
+  late final TextEditingController _exclusiveCtrl;
+  late final TextEditingController _adaptationCtrl;
+
+  /// 打开页面时三档输入框的初始文本；与当前文本一致 = 作者未改动定价。
+  late final List<String> _initialTiers;
   bool _saving = false;
   bool _deleting = false;
 
@@ -65,10 +72,17 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     final work = widget.detail.work;
     _titleCtrl = TextEditingController(text: work.title);
     _summaryCtrl = TextEditingController(text: work.summary ?? '');
-    final price = work.price;
-    _priceCtrl = TextEditingController(
-      text: (price != null && price > 0) ? price.toString() : '',
-    );
+    // 旧数据无三档价时以单一价预填非独家档，独家/改编留空待作者补齐。
+    String tierText(double? v) => (v != null && v > 0) ? v.toString() : '';
+    _nonExclusiveCtrl =
+        TextEditingController(text: tierText(work.priceNonExclusive ?? work.price));
+    _exclusiveCtrl = TextEditingController(text: tierText(work.priceExclusive));
+    _adaptationCtrl = TextEditingController(text: tierText(work.priceAdaptation));
+    _initialTiers = [
+      _nonExclusiveCtrl.text,
+      _exclusiveCtrl.text,
+      _adaptationCtrl.text,
+    ];
     _pendingCover = work.cover;
     _pendingChannelId = work.channelId;
     _tagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
@@ -78,8 +92,28 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   void dispose() {
     _titleCtrl.dispose();
     _summaryCtrl.dispose();
-    _priceCtrl.dispose();
+    _nonExclusiveCtrl.dispose();
+    _exclusiveCtrl.dispose();
+    _adaptationCtrl.dispose();
     super.dispose();
+  }
+
+  /// 解析并校验三档授权定价；返回 null 表示通过，否则为提示文案。
+  ///
+  /// 与后端 updateWorkPricing 同口径：三档必填、非负、最多两位小数、上限 9999999999.99。
+  String? _validateTiers() {
+    const labels = ['非独家授权', '独家授权', '改编授权'];
+    final ctrls = [_nonExclusiveCtrl, _exclusiveCtrl, _adaptationCtrl];
+    for (var i = 0; i < 3; i++) {
+      final text = ctrls[i].text.trim();
+      if (text.isEmpty) return '请填写${labels[i]}价格';
+      final value = double.tryParse(text);
+      if (value == null || value < 0 || value > 9999999999.99 ||
+          !RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(text)) {
+        return '${labels[i]}价格须为 0 到 9999999999.99，最多两位小数';
+      }
+    }
+    return null;
   }
 
   Future<void> _save() async {
@@ -92,29 +126,40 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
       _toast('标题不能超过 $_titleMax 个字符');
       return;
     }
-    // 解析定价：空串 = 0（免费），负数拒绝。
-    final priceText = _priceCtrl.text.trim();
-    final newPrice = priceText.isEmpty ? 0.0 : double.tryParse(priceText);
-    if (priceText.isNotEmpty && newPrice == null) {
-      _toast('定价格式不正确');
-      return;
-    }
-    if (newPrice != null && newPrice < 0) {
-      _toast('定价不能为负数');
-      return;
+    // 三档文本与初始值完全一致 = 作者未改动定价（旧单档作品可直接只存基本信息）；
+    // 一旦改动，就按后端 updateWorkPricing 口径要求三档齐全合法。
+    final tiersTouched = _nonExclusiveCtrl.text.trim() != _initialTiers[0] ||
+        _exclusiveCtrl.text.trim() != _initialTiers[1] ||
+        _adaptationCtrl.text.trim() != _initialTiers[2];
+    double? nonExclusive;
+    double? exclusive;
+    double? adaptation;
+    if (tiersTouched) {
+      final tierError = _validateTiers();
+      if (tierError != null) {
+        _toast(tierError);
+        return;
+      }
+      nonExclusive = double.parse(_nonExclusiveCtrl.text.trim());
+      exclusive = double.parse(_exclusiveCtrl.text.trim());
+      adaptation = double.parse(_adaptationCtrl.text.trim());
     }
 
     final workId = widget.detail.work.workId;
-    final oldPrice = widget.detail.work.price ?? 0.0;
-    final priceChanged = (newPrice ?? 0.0) != oldPrice;
-    final coverChanged = _pendingCover != widget.detail.work.cover;
+    final work = widget.detail.work;
+    final tiersChanged = tiersTouched &&
+        (work.priceNonExclusive != nonExclusive ||
+            work.priceExclusive != exclusive ||
+            work.priceAdaptation != adaptation);
+    final coverChanged = _pendingCover != work.cover;
     final oldTagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
     final tagsChanged = _tagIds.length != oldTagIds.length ||
         !_tagIds.every(oldTagIds.contains);
 
     setState(() => _saving = true);
     try {
-      // A 套更新基本信息（含封面、标签、频道，仅变化时下发）
+      // A 套一次提交基本信息 + 三档定价（仅定价变化时下发，后端校验三档齐全
+      // 并把 price 同步为最低价）。
       await ref.read(authorWorkRepositoryProvider).updateWorkBase(
             workId,
             title: title,
@@ -122,22 +167,10 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
             cover: coverChanged ? _pendingCover : null,
             tagIds: tagsChanged ? _tagIds.toList() : null,
             channelId: _pendingChannelId,
+            priceNonExclusive: tiersChanged ? nonExclusive : null,
+            priceExclusive: tiersChanged ? exclusive : null,
+            priceAdaptation: tiersChanged ? adaptation : null,
           );
-      // B 套更新定价（仅当变化时）。A、B 是两次独立 PUT，非原子：
-      // A 已落库后若 B 再失败，不能整体报「保存失败」误导用户，需分别提示。
-      if (priceChanged) {
-        final priceSaved = await _savePriceWithRetry(workId, newPrice ?? 0.0);
-        if (!priceSaved) {
-          // B 两次都失败：基本信息已保存；保留定价表单值供用户重存（PUT 幂等），
-          // 不标记「未保存」，仅刷新已落库的 A 套数据。
-          ref.invalidate(authorWorkDetailProvider(workId));
-          ref.invalidate(authorWorkCatalogProvider(workId));
-          ref.invalidate(myWorksPageProvider);
-          if (!mounted) return;
-          _toast('基本信息已保存，但定价/交易设置保存失败，请重试');
-          return;
-        }
-      }
       ref.invalidate(authorWorkDetailProvider(workId));
       ref.invalidate(authorWorkCatalogProvider(workId));
       // 失效整个 family，覆盖 all/draft/reviewing/revision/rejected/published（审核通过）。
@@ -175,24 +208,6 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     } else {
       context.go(RoutePath.create);
     }
-  }
-
-  /// B 套定价保存，失败自动重试一次（PUT 幂等，重试安全）。
-  ///
-  /// 不抛错：返回是否最终成功，由调用方据 A 套是否已落库给出准确文案。
-  Future<bool> _savePriceWithRetry(int workId, double price) async {
-    for (var attempt = 0; attempt < 2; attempt++) {
-      try {
-        await ref
-            .read(createRepositoryProvider)
-            .updateWork(workId, price: price);
-        return true;
-      } catch (_) {
-        if (attempt == 0) continue;
-        return false;
-      }
-    }
-    return false;
   }
 
   /// 打开标签多选弹窗。
@@ -327,6 +342,36 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
             color: isSelected ? AppColors.text1 : AppColors.text2,
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _tierField(
+      String label, TextEditingController controller, bool editable) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              enabled: editable,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                hintText: '价格（元）',
+                border: InputBorder.none,
+                isDense: true,
+              ),
+            ),
+          ),
+          const Text('元',
+              style: TextStyle(fontSize: 13, color: AppColors.text3)),
+        ],
       ),
     );
   }
@@ -572,27 +617,23 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                 ),
               ),
               const Divider(height: 1, indent: 16),
-              // 定价行
+              // 合作定价（三档授权）：非独家 / 独家 / 改编，需同时填写
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('定价', style: TextStyle(fontSize: 14)),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: TextField(
-                        controller: _priceCtrl,
-                        enabled: editable,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                          hintText: '0 表示免费',
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                      ),
-                    ),
+                    const Text('合作定价',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    const Text('三档价格需同时填写；详情页展示最低价「¥xx 起」，询盘与直购按所选授权档计价。',
+                        style:
+                            TextStyle(fontSize: 12, color: AppColors.text3)),
+                    _tierField('非独家授权', _nonExclusiveCtrl, editable),
+                    _tierField('独家授权', _exclusiveCtrl, editable),
+                    _tierField('改编授权', _adaptationCtrl, editable),
                   ],
                 ),
               ),

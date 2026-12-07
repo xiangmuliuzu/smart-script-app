@@ -85,6 +85,9 @@ class AuthorWorkItem {
     this.workType,
     this.wordCount = 0,
     this.price,
+    this.priceNonExclusive,
+    this.priceExclusive,
+    this.priceAdaptation,
     this.status = 'draft',
     this.shelfStatus = '',
     this.copyrightRegistrationStatus,
@@ -102,8 +105,17 @@ class AuthorWorkItem {
   final String? workType;
   final int wordCount;
 
-  /// 定价（后端下发，A 套列表/详情均携带）。
+  /// 定价（后端下发，A 套列表/详情均携带；三档最低价同步写此列）。
   final double? price;
+
+  /// 三档授权标价（元）：非独家 / 独家 / 改编；旧数据为 null。
+  final double? priceNonExclusive;
+  final double? priceExclusive;
+  final double? priceAdaptation;
+
+  /// 是否已配置三档授权价（三档齐全才视为三档定价作品）。
+  bool get hasTierPricing =>
+      priceNonExclusive != null && priceExclusive != null && priceAdaptation != null;
 
   /// 审核派生状态（见库文档头注释）。
   final String status;
@@ -139,6 +151,9 @@ class AuthorWorkItem {
         workType: _textOrNull(json['workType']),
         wordCount: _int(json['wordCount']),
         price: _doubleOrNull(json['price']),
+        priceNonExclusive: _doubleOrNull(json['priceNonExclusive']),
+        priceExclusive: _doubleOrNull(json['priceExclusive']),
+        priceAdaptation: _doubleOrNull(json['priceAdaptation']),
         status: _text(json['status']).isEmpty ? 'draft' : _text(json['status']),
         shelfStatus: _text(json['shelfStatus']),
         copyrightRegistrationStatus: _textOrNull(json['copyrightRegistrationStatus']),
