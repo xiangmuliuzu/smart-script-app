@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../ai/widgets/ai_model_selector.dart';
 import '../../ai/widgets/ai_skill_selector.dart';
 
@@ -49,6 +50,10 @@ class BlueprintSetupForm extends StatefulWidget {
     '青春校园',
   ];
 
+  /// 自定义题材字数上限（与 PC 端一致）。
+  static const int genreMaxLength = 20;
+  static const int genreMaxCount = 5;
+
   /// 灵感最少字数（与 PC v3 校验一致）。
   static const int ideaMinLength = 10;
   static const int ideaMaxLength = 2000;
@@ -60,6 +65,39 @@ class BlueprintSetupForm extends StatefulWidget {
 
 class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
   bool _advancedOpen = false;
+  final TextEditingController _customGenreCtrl = TextEditingController();
+
+  /// 自定义题材（已选但不在预置列表里的项）同样以 chip 展示，可点掉。
+  List<String> get _genreChips => <String>[
+        ...BlueprintSetupForm.genres,
+        ...widget.selectedGenres
+            .where((g) => !BlueprintSetupForm.genres.contains(g)),
+      ];
+
+  void _addCustomGenre() {
+    final raw = _customGenreCtrl.text.trim();
+    if (raw.isEmpty) return;
+    if (raw.length > BlueprintSetupForm.genreMaxLength) {
+      showAppToast(
+          context, '题材最多 ${BlueprintSetupForm.genreMaxLength} 字');
+      return;
+    }
+    final next = Set<String>.of(widget.selectedGenres);
+    if (next.length >= BlueprintSetupForm.genreMaxCount && !next.contains(raw)) {
+      showAppToast(context, '题材最多选 ${BlueprintSetupForm.genreMaxCount} 个');
+      return;
+    }
+    next.add(raw);
+    widget.onGenresChanged(next);
+    _customGenreCtrl.clear();
+    FocusScope.of(context).unfocus();
+  }
+
+  @override
+  void dispose() {
+    _customGenreCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -103,21 +141,50 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
         ),
         const _SectionLabel('2 · 题材', top: 18),
         _SetupCard(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final genre in BlueprintSetupForm.genres)
-                _GenreChip(
-                  label: genre,
-                  selected: widget.selectedGenres.contains(genre),
-                  enabled: widget.enabled,
-                  onTap: () {
-                    final next = Set<String>.of(widget.selectedGenres);
-                    if (!next.remove(genre)) next.add(genre);
-                    widget.onGenresChanged(next);
-                  },
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final genre in _genreChips)
+                    _GenreChip(
+                      label: genre,
+                      selected: widget.selectedGenres.contains(genre),
+                      enabled: widget.enabled,
+                      onTap: () {
+                        final next = Set<String>.of(widget.selectedGenres);
+                        if (!next.remove(genre)) next.add(genre);
+                        widget.onGenresChanged(next);
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _customGenreCtrl,
+                      enabled: widget.enabled,
+                      maxLength: BlueprintSetupForm.genreMaxLength,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _addCustomGenre(),
+                      decoration: const InputDecoration(
+                        hintText: '也可自定义题材，如：民国谍战',
+                        counterText: '',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: widget.enabled ? _addCustomGenre : null,
+                    child: const Text('添加'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
