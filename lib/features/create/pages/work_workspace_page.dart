@@ -81,6 +81,10 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
         _lastJobDone = job.doneCount;
         ref.invalidate(authorWorkCatalogProvider(widget.workId));
         ref.invalidate(workChapterMetaProvider(widget.workId));
+        // 后台队列每推一集都扣积分：同步刷新福利中心/创作页的积分缓存，
+        // 否则生成完毕返回上一页看到的仍是旧余额（要重启 App 才更新）。
+        ref.invalidate(welfareAssetProvider);
+        ref.invalidate(pointsBalanceProvider);
       }
       setState(() => _genJob = job);
       if (job != null && job.isActive) {

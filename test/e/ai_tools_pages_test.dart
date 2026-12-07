@@ -377,8 +377,8 @@ void main() {
 
       expect(find.text('积分不足'), findsOneWidget);
       expect(find.textContaining('当前余额: 0 分'), findsOneWidget);
-      expect(find.text('去福利中心获取积分'), findsOneWidget);
-      expect(find.text('去福利中心获取积分'), findsOneWidget);
+      expect(find.text('去充值'), findsOneWidget);
+      expect(find.text('去领积分'), findsOneWidget);
     });
   });
 

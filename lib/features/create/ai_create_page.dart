@@ -126,7 +126,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
       showAppToast(context, invalid);
       return;
     }
-    if (_quota == 0) {
+    if (_quota != null && _quota! < kMinPointsPerEpisode) {
       await showAiQuotaInsufficientDialog(context);
       return;
     }

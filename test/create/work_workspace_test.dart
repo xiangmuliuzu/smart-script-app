@@ -212,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 不弹「积分不足」拦路弹窗，直接降级建空白章并进入章节页。
-    expect(find.text('去福利中心获取积分'), findsNothing);
+    expect(find.text('去充值'), findsNothing);
     expect(addCalls, 1);
     expect(find.text('写章 60'), findsOneWidget);
   });
