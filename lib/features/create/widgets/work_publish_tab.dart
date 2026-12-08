@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
-import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
 
 /// 工作台 Tab3：发布与审核。
 ///
-/// 展示作品状态/章节数/总字数 + 提交审核按钮 + 审核历史列表 + 版本管理入口。
+/// 展示作品状态/章节数/总字数 + 上架/提交审核操作 + 审核历史列表（版本管理位于顶栏右上角）。
 /// 提交审核调 A 套 POST /users/me/works/{workId}/submit；
 /// 审核记录调 A 套 GET /users/me/works/{workId}/review-records。
 /// 审核通过作品改动后可再次提交审核（提交按钮常驻，文案改为「提交更新审核」）。
@@ -124,6 +122,35 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
     );
   }
 
+  Widget _sectionCard({required Widget child, EdgeInsetsGeometry? padding}) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: child,
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final work = widget.detail.work;
@@ -131,125 +158,290 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
     final isApproved = work.status == 'published';
     final isOnShelf = widget.detail.shelfStatus == 'on_shelf' ||
         work.shelfStatus == 'on_shelf';
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
+    final infoRows = <({String label, String value, Color? valueColor})>[
+      (label: '作品状态', value: work.statusLabel, valueColor: null),
+      if (work.copyrightRegistrationLabel != null)
+        (
+          label: '版权登记状态',
+          value: work.copyrightRegistrationLabel!,
+          valueColor: null,
+        ),
+      (
+        label: '书城状态',
+        value: isOnShelf
+            ? '已上架'
+            : isApproved
+                ? '待手动上架'
+                : '未上架',
+        valueColor: isOnShelf
+            ? AppColors.success
+            : isApproved
+                ? AppColors.warning
+                : AppColors.text3,
+      ),
+      (label: '章节数', value: '${widget.detail.chapters.length} 章', valueColor: null),
+      (label: '总字数', value: '${work.wordCount} 字', valueColor: null),
+    ];
 
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + bottomInset),
       children: [
         // 审核通过后的上架提示
-        if (isApproved) ...[
+        if (isApproved && !isOnShelf) ...[
           const _Notice(
             icon: Icons.check_circle_outline,
             text: '作品已通过审核，但不会自动上架。请确认作品信息后，手动上架到书城。',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
         ],
-        // 状态概览
-        Container(
-          color: AppColors.card,
+        _sectionLabel('发布概览'),
+        _sectionCard(
           child: Column(
             children: [
-              _InfoRow(label: '作品状态', value: work.statusLabel),
-              if (work.copyrightRegistrationLabel != null)
-                _InfoRow(label: '版权登记状态', value: work.copyrightRegistrationLabel!),
-              _InfoRow(
-                  label: '书城状态',
-                  value: isOnShelf
-                      ? '已上架'
-                      : isApproved
-                          ? '待手动上架'
-                          : '未上架'),
-              _InfoRow(
-                  label: '章节数', value: '${widget.detail.chapters.length} 章'),
-              _InfoRow(label: '总字数', value: '${work.wordCount} 字'),
+              for (int i = 0; i < infoRows.length; i++) ...[
+                _InfoRow(
+                  label: infoRows[i].label,
+                  value: infoRows[i].value,
+                  valueColor: infoRows[i].valueColor,
+                ),
+                if (i < infoRows.length - 1)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: AppColors.divider.withOpacity(0.6),
+                  ),
+              ],
             ],
           ),
         ),
-        if (isApproved) ...[
-          const SizedBox(height: 12),
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
+        if (isApproved || editable) ...[
+          const SizedBox(height: 18),
+          _sectionLabel('上架与审核'),
+          _sectionCard(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isOnShelf
-                  ? AppColors.card
-                  : AppColors.primary.withOpacity(.08),
-              border: Border.all(
-                  color: isOnShelf
-                      ? AppColors.divider
-                      : AppColors.primary.withOpacity(.35)),
-              borderRadius: BorderRadius.circular(10),
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(isOnShelf ? '作品已上架到书城' : '审核已通过，等待你上架',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text1)),
-                const SizedBox(height: 4),
-                Text(isOnShelf ? '读者现在可以在书城浏览作品。' : '点击按钮后作品才会对读者展示。',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.text2)),
-                const SizedBox(height: 12),
-                // 按钮独占一行：主题把 minimumSize 宽度设成了 infinity，
-                // 放进 Row（无界宽度）会触发 infinite width 布局异常，导致整页灰屏。
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _shelfing ? null : _toggleShelf,
-                    child: _shelfing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(isOnShelf ? '下架作品' : '上架到书城'),
+                if (isApproved) ...[
+                  Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: isOnShelf
+                              ? AppColors.success
+                              : AppColors.warning,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        isOnShelf ? '作品已上架到书城' : '审核已通过，等待上架',
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text1,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        // 提交审核
-        if (editable) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                // 提交审核按钮
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _submitting ? null : _submitReview,
-                    child: _submitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(isApproved ? '提交更新审核' : '提交审核'),
+                  const SizedBox(height: 5),
+                  Text(
+                    isOnShelf
+                        ? '读者现在可以在书城浏览作品；改动内容后可再次提交更新审核。'
+                        : '点击上架后作品才会对读者展示；也可继续修改后提交更新审核。',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: AppColors.text3,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                ],
+                if (isApproved && editable)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: isOnShelf
+                            ? OutlinedButton(
+                                onPressed: _shelfing ? null : _toggleShelf,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  foregroundColor: AppColors.text1,
+                                  side: BorderSide(
+                                      color: AppColors.divider
+                                          .withOpacity(0.95)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                child: _shelfing
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : const Text('下架作品'),
+                              )
+                            : FilledButton(
+                                onPressed: _shelfing ? null : _toggleShelf,
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                child: _shelfing
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('上架到书城'),
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: isOnShelf
+                            ? FilledButton(
+                                onPressed:
+                                    _submitting ? null : _submitReview,
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                child: _submitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text('提交更新审核'),
+                              )
+                            : OutlinedButton(
+                                onPressed:
+                                    _submitting ? null : _submitReview,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  foregroundColor: AppColors.text1,
+                                  side: BorderSide(
+                                      color: AppColors.divider
+                                          .withOpacity(0.95)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                child: _submitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : const Text('提交更新审核'),
+                              ),
+                      ),
+                    ],
+                  )
+                else if (isApproved)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _shelfing ? null : _toggleShelf,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: _shelfing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(isOnShelf ? '下架作品' : '上架到书城'),
+                    ),
+                  )
+                else if (editable)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _submitting ? null : _submitReview,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: _submitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('提交审核'),
+                    ),
+                  ),
               ],
             ),
           ),
         ],
         // 审核历史
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
+        _sectionLabel('审核历史'),
         _ReviewHistorySection(workId: widget.workId),
-        // 版本管理
-        const SizedBox(height: 12),
-        Material(
-          color: AppColors.card,
-          child: ListTile(
-            leading: const Icon(Icons.history_outlined, color: AppColors.text2),
-            title: const Text('版本管理'),
-            subtitle: const Text('查看与创建作品版本'),
-            trailing: const Icon(Icons.chevron_right, color: AppColors.text3),
-            onTap: () => context.push(
-                RoutePath.workVersionsUrl(widget.workId, title: work.title)),
-          ),
-        ),
       ],
     );
   }
@@ -265,59 +457,65 @@ class _ReviewHistorySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recordsAsync = ref.watch(authorReviewRecordsProvider(workId));
     return Container(
-      color: AppColors.card,
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('审核历史', style: TextStyle(color: AppColors.text2)),
-          const SizedBox(height: 8),
-          recordsAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-            error: (_, __) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  const Text('审核记录加载失败',
-                      style: TextStyle(color: AppColors.text3, fontSize: 13)),
-                  // 失败态提供重试入口：失效对应 provider 触发重新拉取。
-                  TextButton(
-                    onPressed: () =>
-                        ref.invalidate(authorReviewRecordsProvider(workId)),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-            data: (records) {
-              if (records.isEmpty) {
-                return const Text('尚未提交审核',
-                    style: TextStyle(color: AppColors.text3, fontSize: 13));
-              }
-              return Column(
-                children: [
-                  for (int i = 0; i < records.length; i++) ...[
-                    _ReviewRecordTile(record: records[i]),
-                    if (i < records.length - 1)
-                      const Divider(height: 0.5, color: AppColors.divider),
-                  ],
-                ],
-              );
-            },
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: recordsAsync.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: SizedBox(
+            height: 20,
+            width: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
-        ],
+        ),
+        error: (_, __) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              const Text('审核记录加载失败',
+                  style: TextStyle(color: AppColors.text3, fontSize: 13)),
+              // 失败态提供重试入口：失效对应 provider 触发重新拉取。
+              TextButton(
+                onPressed: () =>
+                    ref.invalidate(authorReviewRecordsProvider(workId)),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+        data: (records) {
+          if (records.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                '尚未提交审核',
+                style: TextStyle(color: AppColors.text3, fontSize: 13),
+              ),
+            );
+          }
+          return Column(
+            children: [
+              for (int i = 0; i < records.length; i++) ...[
+                _ReviewRecordTile(record: records[i]),
+                if (i < records.length - 1)
+                  Divider(
+                      height: 1,
+                      color: AppColors.divider.withOpacity(0.6)),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -333,14 +531,14 @@ class _ReviewRecordTile extends StatelessWidget {
     final hasOpinion =
         record.reviewOpinion != null && record.reviewOpinion!.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               _ReviewStatusBadge(status: record.status),
-              const SizedBox(width: 8),
+              const Spacer(),
               if (record.createdAt != null)
                 Text(
                   record.createdAt!,
@@ -377,42 +575,52 @@ class _ReviewStatusBadge extends StatelessWidget {
       _ => AppColors.text3,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(4),
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         reviewStatusLabel(status),
-        style: const TextStyle(fontSize: 11, color: Colors.white),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
       ),
     );
   }
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: const BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
-          SizedBox(
-            width: 84,
-            child: Text(label, style: const TextStyle(color: AppColors.text2)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 14, color: AppColors.text2),
           ),
-          Expanded(
-            child: Text(value.isEmpty ? '-' : value,
-                style: const TextStyle(color: AppColors.text1)),
+          const Spacer(),
+          Text(
+            value.isEmpty ? '-' : value,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: valueColor != null ? FontWeight.w600 : FontWeight.w500,
+              color: valueColor ?? AppColors.text1,
+            ),
           ),
         ],
       ),
@@ -420,7 +628,7 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-/// 顶部提示条（用于审核通过作品的重新提交说明）。
+/// 顶部提示条（用于审核通过作品的手动上架说明）。
 class _Notice extends StatelessWidget {
   const _Notice({required this.icon, required this.text});
 
@@ -430,16 +638,26 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.warning.withOpacity(0.12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.warning.withOpacity(0.28)),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 18, color: AppColors.warning),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(text,
-                style: const TextStyle(fontSize: 12, color: AppColors.text2)),
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: AppColors.text2,
+              ),
+            ),
           ),
         ],
       ),
