@@ -22,19 +22,28 @@ class ImageStyleOption {
   final String styleName;
 }
 
-/// 图库免费素材（人物三视图拼图）。
+/// 图库免费素材（人物三视图一组：front/side/back 三张独立图）。
 class GalleryAsset {
   const GalleryAsset({
     required this.id,
     required this.name,
     required this.style,
-    required this.imageUrl,
+    required this.views,
   });
 
   final int id;
   final String name;
   final String style;
-  final String imageUrl;
+  final Map<String, String> views;
+
+  /// 三视图地址（仅保留三张齐全的组由后端保证）；缺正面时返回 null。
+  Map<String, String>? get threeViews {
+    final front = views['front'] ?? '';
+    final side = views['side'] ?? '';
+    final back = views['back'] ?? '';
+    if (front.isEmpty || side.isEmpty || back.isEmpty) return null;
+    return <String, String>{'front': front, 'side': side, 'back': back};
+  }
 }
 
 class _GeneratedImage {
@@ -47,6 +56,15 @@ class _GeneratedImage {
   final String arkUrl;
 
   String get ref => arkUrl.isNotEmpty ? arkUrl : url;
+}
+
+/// 正面图扫描产物：人体上下缘（原图坐标）与躯干水平质心。
+class _FigureBox {
+  const _FigureBox(this.top, this.bottom, this.centerX);
+
+  final int top;
+  final int bottom;
+  final int centerX;
 }
 
 /// App 端 AI 生图服务（移植 PC 端 utils/assetImage.js 管线）。
@@ -151,7 +169,7 @@ class BlueprintImageService {
     ];
   }
 
-  /// 图库免费素材（人物三视图拼图，不产生 AI 调用）。
+  /// 图库免费素材（人物三视图一组三张，不产生 AI 调用）。
   Future<List<GalleryAsset>> galleryAssets({
     String? style,
     String? keyword,
@@ -174,7 +192,10 @@ class BlueprintImageService {
           id: row['id'] is num ? (row['id'] as num).toInt() : int.tryParse('${row['id']}') ?? 0,
           name: '${row['name'] ?? ''}',
           style: '${row['style'] ?? ''}',
-          imageUrl: '${row['imageUrl'] ?? ''}',
+          views: <String, String>{
+            for (final entry in (row['views'] as Map? ?? const {}).entries)
+              '${entry.key}': '${entry.value ?? ''}',
+          },
         ),
     ];
   }
@@ -519,65 +540,6 @@ class BlueprintImageService {
     }
   }
 
-  // ================================================================
-  // 图库素材：拼图三等分拆图（纯本地裁切 + 上传，不消耗生图额度）
-  // ================================================================
-
-  /// 把横向三等分的三视图拼图（左=正面、中=侧面、右=背面）拆成三张单独素材图。
-  /// 返回与 AI 生成同构的 {front, side, back} /profile 相对地址。
-  Future<Map<String, String>> galleryViewsFromSheet(
-    String sheetUrl, {
-    String slug = 'character',
-  }) async {
-    final resolved = AppConfig.resolveAssetUrl(sheetUrl);
-    if (resolved.isEmpty) throw ApiException('素材图片地址为空');
-    final resp = await _api.dio.get<Uint8List>(
-      resolved,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    final bytes = resp.data;
-    if (bytes == null || bytes.isEmpty) throw ApiException('读取素材拼图失败');
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    final img = frame.image;
-    final width = img.width;
-    final height = img.height;
-    if (width < 90 || height < 60) {
-      img.dispose();
-      throw ApiException('素材图太小，无法拆分为三视图');
-    }
-    const keys = ['front', 'side', 'back'];
-    final partWidth = width ~/ 3;
-    final urls = <String, String>{};
-    try {
-      for (var i = 0; i < keys.length; i++) {
-        final x = partWidth * i;
-        final cropWidth = i == keys.length - 1 ? width - x : partWidth;
-        final recorder = ui.PictureRecorder();
-        final canvas = ui.Canvas(recorder);
-        canvas.drawImageRect(
-          img,
-          ui.Rect.fromLTWH(x.toDouble(), 0, cropWidth.toDouble(), height.toDouble()),
-          ui.Rect.fromLTWH(0, 0, cropWidth.toDouble(), height.toDouble()),
-          ui.Paint(),
-        );
-        final picture = recorder.endRecording();
-        final part = await picture.toImage(cropWidth, height);
-        final data = await part.toByteData(format: ui.ImageByteFormat.png);
-        part.dispose();
-        picture.dispose();
-        if (data == null) throw ApiException('三视图拼图拆分失败');
-        urls[keys[i]] = await _uploadBytes(
-          data.buffer.asUint8List(),
-          '$slug-${keys[i]}.png',
-        );
-      }
-    } finally {
-      img.dispose();
-    }
-    return urls;
-  }
-
   Future<String> _uploadBytes(Uint8List bytes, String filename) async {
     final formData = FormData.fromMap(<String, dynamic>{
       'file': MultipartFile.fromBytes(bytes, filename: filename),
@@ -589,8 +551,128 @@ class BlueprintImageService {
       parser: _mapParser,
     );
     final url = data?['url'] as String?;
-    if (url == null || url.isEmpty) throw ApiException('素材图转存服务器失败');
+    if (url == null || url.isEmpty) throw ApiException('图片转存服务器失败');
     return url;
+  }
+
+  // ================================================================
+  // 证件照：从三视图正面图本地裁剪（3:4 人像区，不消耗生图额度）
+  // ================================================================
+
+  /// 证件照不走 AI 生成：按纯白背景扫描定位头顶与躯干，取人体上缘约 46%（头+肩+胸），
+  /// 横向按躯干质心居中裁 3:4，转存后返回 /profile 相对地址。与 PC cropToIdPhoto 同逻辑。
+  Future<String> idPhotoFromFront(String frontUrl, {String slug = 'character'}) async {
+    if (frontUrl.isEmpty) throw ApiException('请先生成人物三视图，再裁剪证件照');
+    final img = await _decodeImage(frontUrl);
+    try {
+      final width = img.width;
+      final height = img.height;
+      if (width < 90 || height < 60) throw ApiException('正面图尺寸不可读');
+      final box = await _figureBox(img, width, height);
+      final top = (box.top - (height * 0.02).round()).clamp(0, height - 1);
+      final chest = (box.top + ((box.bottom - box.top) * 0.46).round()).clamp(top + 1, height);
+      final cropH = chest - top;
+      final cropW = ((cropH * 3) ~/ 4).clamp(1, width);
+      final left = (box.centerX - cropW ~/ 2).clamp(0, width - cropW);
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImageRect(
+        img,
+        ui.Rect.fromLTWH(left.toDouble(), top.toDouble(), cropW.toDouble(), cropH.toDouble()),
+        ui.Rect.fromLTWH(0, 0, cropW.toDouble(), cropH.toDouble()),
+        ui.Paint(),
+      );
+      final picture = recorder.endRecording();
+      final part = await picture.toImage(cropW, cropH);
+      final data = await part.toByteData(format: ui.ImageByteFormat.png);
+      part.dispose();
+      picture.dispose();
+      if (data == null) throw ApiException('证件照裁剪失败');
+      return _uploadBytes(data.buffer.asUint8List(), '$slug-idphoto.png');
+    } finally {
+      img.dispose();
+    }
+  }
+
+  Future<ui.Image> _decodeImage(String url) async {
+    final resolved = AppConfig.resolveAssetUrl(url);
+    if (resolved.isEmpty) throw ApiException('图片地址为空');
+    final resp = await _api.dio.get<Uint8List>(
+      resolved,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = resp.data;
+    if (bytes == null || bytes.isEmpty) throw ApiException('读取图片失败');
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  }
+
+  /// 在 200px 宽缩略图上按非白像素（阈值同 PC）找人体上下缘与躯干水平质心。
+  Future<_FigureBox> _figureBox(ui.Image img, int width, int height) async {
+    const sw = 200;
+    final sh = (sw * height / width).round().clamp(1, 4096);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawImageRect(
+      img,
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, sw.toDouble(), sh.toDouble()),
+      ui.Paint(),
+    );
+    final picture = recorder.endRecording();
+    final thumb = await picture.toImage(sw, sh);
+    final data = await thumb.toByteData(format: ui.ImageByteFormat.rawRgba);
+    thumb.dispose();
+    picture.dispose();
+    if (data == null) return _FigureBox(0, sh - 1, width ~/ 2);
+    final px = data.buffer.asUint8List();
+    bool solid(int x, int y) {
+      final i = (y * sw + x) * 4;
+      return px[i] < 232 || px[i + 1] < 232 || px[i + 2] < 232;
+    }
+
+    double rowRatio(int y) {
+      var n = 0;
+      for (var x = 0; x < sw; x++) {
+        if (solid(x, y)) n++;
+      }
+      return n / sw;
+    }
+
+    var top = 0;
+    var bottom = sh - 1;
+    while (top < sh - 1 && rowRatio(top) < 0.02) {
+      top++;
+    }
+    while (bottom > top && rowRatio(bottom) < 0.02) {
+      bottom--;
+    }
+    final mid = (top + ((bottom - top) * 0.34).round()).clamp(0, sh - 1);
+    var leftEdge = -1;
+    var rightEdge = -1;
+    for (var y = mid; y < (mid + 3).clamp(0, sh); y++) {
+      for (var x = 0; x < sw; x++) {
+        if (solid(x, y)) {
+          leftEdge = leftEdge < 0 ? x : (x < leftEdge ? x : leftEdge);
+          break;
+        }
+      }
+      for (var x = sw - 1; x >= 0; x--) {
+        if (solid(x, y)) {
+          if (x > rightEdge) rightEdge = x;
+          break;
+        }
+      }
+    }
+    final centerX = leftEdge >= 0 && rightEdge > leftEdge
+        ? (((leftEdge + rightEdge) / 2) * (width / sw)).round()
+        : width ~/ 2;
+    return _FigureBox(
+      (top * (height / sh)).round(),
+      (bottom * (height / sh)).round(),
+      centerX,
+    );
   }
 
   // ================================================================
