@@ -76,6 +76,14 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
     if (work.status != 'published' || _shelfing) return;
     final onShelf = widget.detail.shelfStatus == 'on_shelf' ||
         work.shelfStatus == 'on_shelf';
+    if (!onShelf) {
+      // 后端同样会拦，这里先给作者可读的原因，省一次失败请求。
+      final blockReason = work.publishPricingBlockReason;
+      if (blockReason != null) {
+        _toast(blockReason);
+        return;
+      }
+    }
     final nextStatus = onShelf ? 'off_shelf' : 'on_shelf';
     final action = onShelf ? '下架作品' : '上架到书城';
     final ok = await showDialog<bool>(
@@ -158,6 +166,9 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
     final isApproved = work.status == 'published';
     final isOnShelf = widget.detail.shelfStatus == 'on_shelf' ||
         work.shelfStatus == 'on_shelf';
+    // 未上架且定价不完整时，把后端的上架前置原因直接显示出来。
+    final pricingBlock =
+        isApproved && !isOnShelf ? work.publishPricingBlockReason : null;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     final infoRows = <({String label, String value, Color? valueColor})>[
@@ -195,6 +206,10 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
             text: '作品已通过审核，但不会自动上架。请确认作品信息后，手动上架到书城。',
           ),
           const SizedBox(height: 14),
+          if (pricingBlock != null) ...[
+            _Notice(icon: Icons.price_change_outlined, text: pricingBlock),
+            const SizedBox(height: 14),
+          ],
         ],
         _sectionLabel('发布概览'),
         _sectionCard(

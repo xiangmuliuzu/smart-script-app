@@ -151,6 +151,25 @@ class AuthorWorkItem {
   bool get hasTierPricing =>
       priceNonExclusive != null && priceExclusive != null && priceAdaptation != null;
 
+  /// 上架定价前置（与后端 WorkShelfPricingGuard 同口径）：null 表示定价完整可上架。
+  /// 未登记版权只能单一标价直售；已登记版权要把已配置的合作方式标价填齐且都大于 0。
+  String? get publishPricingBlockReason {
+    if (copyrightRegistrationStatus != 'registered') {
+      return (price ?? 0) > 0 ? null : '该作品尚未登记版权，上架前请先设置标价';
+    }
+    final tiers = effectiveLicensePrices;
+    if (tiers.isEmpty) {
+      return '该作品已登记版权，上架前请至少设置一种合作方式及其标价';
+    }
+    for (final tier in tiers) {
+      if (tier.price <= 0) {
+        final name = tier.licenseName.isEmpty ? tier.licenseKey : tier.licenseName;
+        return '已登记版权的作品上架前须设置「$name」的标价';
+      }
+    }
+    return null;
+  }
+
   /// 审核派生状态（见库文档头注释）。
   final String status;
 
