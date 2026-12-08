@@ -1052,7 +1052,10 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
   @override
   Widget build(BuildContext context) {
     final work = widget.work;
-    final price = work.priceForLicenseType(_licenseType);
+    // 确权状态与后端同源：未登记版权的作品按作者单一标价直售，合作方式由服务端忽略，
+    // 因此不再展示档位选择器，避免让用户选一个不影响成交的选项。
+    final copyrighted = ref.watch(copyrightStatusProvider(work.workId)).valueOrNull ?? true;
+    final price = copyrighted ? work.priceForLicenseType(_licenseType) : work.price;
     return Padding(
       padding: EdgeInsets.only(
         left: 16,
@@ -1070,21 +1073,26 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            '选择合作方式，按作者标价为 ${work.title.isEmpty ? '该作品' : work.title} 直接下单',
+            copyrighted
+                ? '选择合作方式，按作者标价为 ${work.title.isEmpty ? '该作品' : work.title} 直接下单'
+                : '该作品尚未登记版权，按作者标价直接下单，无需选择合作方式',
             style: const TextStyle(fontSize: 12, color: AppColors.text3),
           ),
           const SizedBox(height: 8),
-          ..._types.map((tier) => RadioListTile<String>(
-                title: Text(tier.licenseName),
-                value: tier.licenseKey,
-                groupValue: _licenseType,
-                onChanged: _submitting
-                    ? null
-                    : (v) => setState(() => _licenseType = v ?? _licenseType),
-                contentPadding: EdgeInsets.zero,
-                activeColor: AppColors.primary,
-                secondary: priceLabelFor(tier.licenseKey),
-              )),
+          if (copyrighted)
+            ..._types.map((tier) => RadioListTile<String>(
+                  title: Text(tier.licenseName),
+                  value: tier.licenseKey,
+                  groupValue: _licenseType,
+                  onChanged: _submitting
+                      ? null
+                      : (v) => setState(() => _licenseType = v ?? _licenseType),
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: AppColors.primary,
+                  secondary: priceLabelFor(tier.licenseKey),
+                ))
+          else
+            _fixedPriceRow(work.price),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
@@ -1108,6 +1116,21 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
     );
   }
 
+  Widget _fixedPriceRow(double price) => Row(
+        children: [
+          const Text('作者标价', style: TextStyle(fontSize: 14, color: AppColors.text1)),
+          const Spacer(),
+          Text(
+            price > 0 ? '¥${BookItem.formatYuan(price)}' : '议价',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: price > 0 ? AppColors.warning : AppColors.text3,
+            ),
+          ),
+        ],
+      );
+
   Widget priceLabelFor(String licenseType) {
     final p = widget.work.priceForLicenseType(licenseType);
     return Text(
@@ -1121,11 +1144,13 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
   }
 
   Future<void> _submit() async {
+    final copyrighted =
+        ref.read(copyrightStatusProvider(widget.work.workId)).valueOrNull ?? true;
     setState(() => _submitting = true);
     try {
       final data = await ref
           .read(tradeRepositoryProvider)
-          .createDirectOrder(widget.work.workId, _licenseType);
+          .createDirectOrder(widget.work.workId, copyrighted ? _licenseType : '');
       if (!mounted) return;
       Navigator.of(context).pop();
       showAppToast(context, '下单成功');

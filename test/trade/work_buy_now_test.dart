@@ -24,6 +24,7 @@ void main() {
       tester,
       work: _tieredWork(),
       userId: 106,
+      copyrighted: true,
     );
 
     expect(find.text('立即购买'), findsOneWidget);
@@ -50,7 +51,7 @@ void main() {
     expect(find.text('订单详情 #888'), findsOneWidget);
   });
 
-  testWidgets('自己的作品不展示立即购买', (tester) async {
+  testWidgets('自己的作品不展示询盘与直购入口', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -59,18 +60,50 @@ void main() {
       tester,
       work: _tieredWork(authorId: 106),
       userId: 106,
+      copyrighted: true,
     );
 
-    expect(find.text('发起询盘'), findsOneWidget);
+    expect(find.text('发起询盘'), findsNothing);
     expect(find.text('立即购买'), findsNothing);
   });
 
-  testWidgets('未配置三档标价的作品不展示立即购买', (tester) async {
+  testWidgets('未登记版权的作品不选合作方式，按作者标价直购', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
 
-    await _open(
+    final repo = await _open(
+      tester,
+      work: _tieredWork(),
+      userId: 106,
+      copyrighted: false,
+    );
+
+    expect(find.text('立即购买'), findsOneWidget);
+    await tester.tap(find.text('立即购买'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('按标价购买'), findsOneWidget);
+    // 授权档不出现，服务端同样忽略授权类型按 sys_work.price 建单
+    expect(find.text('非独家授权'), findsNothing);
+    expect(find.text('独家授权'), findsNothing);
+    expect(find.text('改编授权'), findsNothing);
+    expect(find.text('作者标价'), findsOneWidget);
+    expect(find.text('¥8000'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '立即购买 ¥8000'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, [const (42, '')]);
+    expect(find.text('订单详情 #888'), findsOneWidget);
+  });
+
+  testWidgets('未配置授权档标价的作品同样开放直购', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final repo = await _open(
       tester,
       work: _tieredWork(
         priceNonExclusive: null,
@@ -78,9 +111,16 @@ void main() {
         priceAdaptation: null,
       ),
       userId: 106,
+      copyrighted: true,
     );
 
-    expect(find.text('立即购买'), findsNothing);
+    expect(find.text('立即购买'), findsOneWidget);
+    await tester.tap(find.text('立即购买'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '立即购买 ¥8000'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, [const (42, 'non_exclusive')]);
   });
 }
 
@@ -107,6 +147,7 @@ Future<_TradeRepository> _open(
   WidgetTester tester, {
   required BookItem work,
   required int userId,
+  bool copyrighted = true,
 }) async {
   final repo = _TradeRepository();
   final router = GoRouter(routes: [
@@ -138,6 +179,7 @@ Future<_TradeRepository> _open(
         authControllerProvider.overrideWith((ref) => _AuthController(userId)),
         tradeRepositoryProvider.overrideWithValue(repo),
         workDetailProvider(work.workId).overrideWith((ref) => Future.value(work)),
+        copyrightStatusProvider(work.workId).overrideWith((ref) => copyrighted),
       ],
       child: MaterialApp.router(routerConfig: router, theme: AppTheme.light),
     ),
