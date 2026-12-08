@@ -31,6 +31,9 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   String _modelKey = '';
   bool _submitting = false;
 
+  /// storyboard = 用现有分镜创作；prompt = 只写提示词自由创作。
+  String _mode = 'storyboard';
+
   static const _worksQuery = (status: 'all', page: 1, pageSize: 50);
 
   @override
@@ -39,6 +42,11 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     _workId = (widget.workId ?? 0) > 0 ? widget.workId : null;
     _storyboardId =
         (widget.storyboardId ?? 0) > 0 ? widget.storyboardId : null;
+    _promptController.addListener(_onPromptChanged);
+  }
+
+  void _onPromptChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -52,6 +60,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   Widget build(BuildContext context) {
     final worksAsync = ref.watch(myWorksPageProvider(_worksQuery));
     final modelsAsync = ref.watch(videoModelsProvider);
+    final promptMode = _mode == 'prompt';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -59,141 +68,185 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          const _SectionTitle(index: 1, title: '选择作品'),
-          worksAsync.when(
-            skipLoadingOnRefresh: true,
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: LoadingView(message: '加载作品…'),
-            ),
-            error: (error, _) => _InlineRetry(
-              message: error is ApiException ? error.message : '加载作品失败',
-              onRetry: () =>
-                  ref.invalidate(myWorksPageProvider(_worksQuery)),
-            ),
-            data: (page) {
-              final works = page.list;
-              if (works.isEmpty) {
-                return const _InlineHint('还没有可用的作品，先创建作品和分镜');
-              }
-              final selected = _selectedWork(works);
-              return _PickerTile(
-                icon: Icons.menu_book_outlined,
-                label: selected?.title ?? '请选择作品',
-                muted: selected == null,
-                onTap: () => _pickWork(works),
-              );
-            },
-          ),
+          _ModeSwitch(mode: _mode, onChanged: _switchMode),
           const SizedBox(height: 18),
-          const _SectionTitle(index: 2, title: '选择分镜'),
-          _buildStoryboards(),
-          const SizedBox(height: 18),
-          const _SectionTitle(index: 3, title: '生成模型'),
-          modelsAsync.when(
-            skipLoadingOnRefresh: true,
-            loading: () => const _InlineHint('加载可用模型…'),
-            error: (_, __) => const _InlineHint('模型列表加载失败，将使用默认模型'),
-            data: (models) {
-              if (models.isEmpty) {
-                return const _InlineHint('暂无可用模型，将使用平台默认模型生成');
-              }
-              final effective = _effectiveModel(models);
-              return Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final model in models)
-                    GestureDetector(
-                      onTap: () => setState(() => _modelKey = model.modelKey),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: effective == model.modelKey
-                              ? AppColors.primary
-                              : AppColors.card,
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: effective == model.modelKey
-                                ? AppColors.primary
-                                : AppColors.divider,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              model.displayName,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: effective == model.modelKey
-                                    ? Colors.white
-                                    : AppColors.text1,
-                              ),
-                            ),
-                            if (model.durationSeconds > 0)
-                              Text(
-                                '约 ${model.durationSeconds}s',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: effective == model.modelKey
-                                      ? Colors.white60
-                                      : AppColors.text3,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          const _SectionTitle(index: 4, title: '视频标题（可选）'),
-          _InputCard(
-            child: TextField(
-              controller: _titleController,
-              maxLength: 50,
-              style: const TextStyle(fontSize: 13, color: AppColors.text1),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                hintText: '默认使用分镜所属章节标题',
-                hintStyle: TextStyle(fontSize: 13, color: AppColors.text3),
-                counterText: '',
+          if (promptMode) ...[
+            const _SectionTitle(index: 1, title: '创作提示词'),
+            _InputCard(
+              child: TextField(
+                controller: _promptController,
+                maxLines: 5,
+                maxLength: 700,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.6,
+                  color: AppColors.text1,
+                ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: '描述画面、人物、动作与镜头；不关联剧本、分镜与人物资产',
+                  hintStyle: TextStyle(fontSize: 13, color: AppColors.text3),
+                  counterText: '',
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          const _SectionTitle(index: 5, title: '补充提示词（可选）'),
-          _InputCard(
-            child: TextField(
-              controller: _promptController,
-              maxLines: 4,
-              maxLength: 500,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: AppColors.text1,
+            const SizedBox(height: 14),
+            const _SectionTitle(index: 2, title: '视频标题（可选）'),
+            _buildTitleInput(hint: '留空则使用「AI 创作视频」'),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 3, title: '生成模型'),
+            _buildModels(modelsAsync),
+          ] else ...[
+            const _SectionTitle(index: 1, title: '选择作品'),
+            worksAsync.when(
+              skipLoadingOnRefresh: true,
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 18),
+                child: LoadingView(message: '加载作品…'),
               ),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                hintText: '描述画面风格、镜头运动、氛围等，帮助生成更贴近预期',
-                hintStyle: TextStyle(fontSize: 13, color: AppColors.text3),
-                counterText: '',
+              error: (error, _) => _InlineRetry(
+                message: error is ApiException ? error.message : '加载作品失败',
+                onRetry: () =>
+                    ref.invalidate(myWorksPageProvider(_worksQuery)),
+              ),
+              data: (page) {
+                final works = page.list;
+                if (works.isEmpty) {
+                  return const _InlineHint('还没有可用的作品，先创建作品和分镜');
+                }
+                final selected = _selectedWork(works);
+                return _PickerTile(
+                  icon: Icons.menu_book_outlined,
+                  label: selected?.title ?? '请选择作品',
+                  muted: selected == null,
+                  onTap: () => _pickWork(works),
+                );
+              },
+            ),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 2, title: '选择分镜'),
+            _buildStoryboards(),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 3, title: '生成模型'),
+            _buildModels(modelsAsync),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 4, title: '视频标题（可选）'),
+            _buildTitleInput(hint: '默认使用分镜所属章节标题'),
+            const SizedBox(height: 14),
+            const _SectionTitle(index: 5, title: '补充提示词（可选）'),
+            _InputCard(
+              child: TextField(
+                controller: _promptController,
+                maxLines: 4,
+                maxLength: 500,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.6,
+                  color: AppColors.text1,
+                ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: '描述画面风格、镜头运动、氛围等，帮助生成更贴近预期',
+                  hintStyle: TextStyle(fontSize: 13, color: AppColors.text3),
+                  counterText: '',
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
       bottomNavigationBar: _buildSubmitBar(),
     );
+  }
+
+  Widget _buildTitleInput({required String hint}) {
+    return _InputCard(
+      child: TextField(
+        controller: _titleController,
+        maxLength: 50,
+        style: const TextStyle(fontSize: 13, color: AppColors.text1),
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: const TextStyle(fontSize: 13, color: AppColors.text3),
+          counterText: '',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModels(AsyncValue<List<VideoModelOption>> modelsAsync) {
+    return modelsAsync.when(
+      skipLoadingOnRefresh: true,
+      loading: () => const _InlineHint('加载可用模型…'),
+      error: (_, __) => const _InlineHint('模型列表加载失败，将使用默认模型'),
+      data: (models) {
+        if (models.isEmpty) {
+          return const _InlineHint('暂无可用模型，将使用平台默认模型生成');
+        }
+        final effective = _effectiveModel(models);
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final model in models)
+              GestureDetector(
+                onTap: () => setState(() => _modelKey = model.modelKey),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: effective == model.modelKey
+                        ? AppColors.primary
+                        : AppColors.card,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: effective == model.modelKey
+                          ? AppColors.primary
+                          : AppColors.divider,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        model.displayName,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: effective == model.modelKey
+                              ? Colors.white
+                              : AppColors.text1,
+                        ),
+                      ),
+                      if (model.durationSeconds > 0)
+                        Text(
+                          '约 ${model.durationSeconds}s',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: effective == model.modelKey
+                                ? Colors.white60
+                                : AppColors.text3,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _switchMode(String mode) {
+    if (mode == _mode) return;
+    setState(() => _mode = mode);
   }
 
   Widget _buildStoryboards() {
@@ -237,8 +290,10 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   }
 
   Widget _buildSubmitBar() {
-    final canSubmit =
-        _workId != null && _storyboardId != null && !_submitting;
+    final canSubmit = !_submitting &&
+        (_mode == 'prompt'
+            ? _promptController.text.trim().isNotEmpty
+            : _workId != null && _storyboardId != null);
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.card,
@@ -374,6 +429,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   }
 
   Future<void> _submit() async {
+    if (_mode == 'prompt') return _submitPrompt();
     final workId = _workId;
     final storyboardId = _storyboardId;
     if (workId == null || storyboardId == null) return;
@@ -409,6 +465,139 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _submitPrompt() async {
+    final prompt = _promptController.text.trim();
+    if (prompt.isEmpty) {
+      showAppToast(context, '请输入创作提示词');
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final models = ref.read(videoModelsProvider).valueOrNull;
+      final model = models == null || models.isEmpty
+          ? null
+          : _effectiveModel(models);
+      final videoId = await ref.read(videoRepositoryProvider).createFromPrompt(
+            prompt: prompt,
+            model: model,
+            title: _titleController.text,
+          );
+      if (!mounted) return;
+      ref.invalidate(videoStatsProvider);
+      ref.invalidate(videoListProvider);
+      ref.invalidate(videoCollectionsProvider);
+      showAppToast(context, '已创建生成任务');
+      Navigator.of(context).pop(videoId);
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } catch (_) {
+      if (mounted) showAppToast(context, '创建生成任务失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+}
+
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.mode, required this.onChanged});
+
+  final String mode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _ModeChip(
+            title: '现有分镜创作',
+            note: '选剧本与分镜，沿用分镜生成',
+            selected: mode == 'storyboard',
+            onTap: () => onChanged('storyboard'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _ModeChip(
+            title: '自己创作',
+            note: '不关联剧本与分镜，只写提示词',
+            selected: mode == 'prompt',
+            onTap: () => onChanged('prompt'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({
+    required this.title,
+    required this.note,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String note;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primary.withOpacity(0.08)
+              : AppColors.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.divider,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  size: 15,
+                  color: selected ? AppColors.primary : AppColors.text3,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? AppColors.primary : AppColors.text1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              note,
+              style: const TextStyle(
+                fontSize: 11,
+                height: 1.4,
+                color: AppColors.text3,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
