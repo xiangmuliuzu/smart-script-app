@@ -443,6 +443,8 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                   ),
                 ],
               ),
+              const Text('AI 生成封面每张消耗 50 积分',
+                  style: TextStyle(fontSize: 10.5, color: AppColors.text3)),
             ],
           ),
         ),

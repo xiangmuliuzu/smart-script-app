@@ -14,7 +14,7 @@ import '../data/blueprint_providers.dart';
 /// - 画风下拉（管理端画风组，默认=不选画风走默认模板组）；
 /// - 串行生成 正 → 侧 → 背（正面图作参考图），逐张展示 生成中/完成/失败；
 /// - 生成结果实时写回资料会话（PUT blueprint media），成功后回调 [onSaved] 刷新版图；
-/// - 人物可从图库免费素材拆图兜底（不消耗额度）。
+/// - 人物可从图库免费素材整组兜底（一组三张，不消耗额度）；
 ///
 /// App 端不做 PC 的「裁切自动检测重试」：构图不满意用「重新生成」人工兜底。
 class BlueprintImagesPanel extends ConsumerStatefulWidget {
@@ -47,6 +47,8 @@ class BlueprintImagesPanel extends ConsumerStatefulWidget {
 class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   /// 当前有效地址（已存 + 本轮新生成），键 front/side/back。
   Map<String, String> _urls = {};
+  /// 证件照地址：三视图完成后从正面图自动裁剪。
+  String _portraitUrl = '';
   Map<String, ImageViewStatus> _status = {};
   bool _busy = false;
   bool _splitting = false;
@@ -90,6 +92,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   void _seed() {
     if (_isCharacter) {
       _urls = Map<String, String>.from(widget.character!.threeViewUrls);
+      _portraitUrl = widget.character!.portraitUrl;
     } else {
       _urls = Map<String, String>.from(widget.item!.threeViewUrls);
       final front = _urls['front'] ?? '';
@@ -159,6 +162,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
         _urls.addAll(urls);
         _busy = false;
       });
+      if (_isCharacter) await _cropPortrait(urls['front'] ?? '');
       await _persist();
     } on ApiException catch (e) {
       if (mounted) {
@@ -181,20 +185,23 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
     if (_busy || _splitting || !_isCharacter) return;
     final asset = await showGalleryAssetSheet(context);
     if (asset == null || !mounted) return;
+    final urls = asset.threeViews;
+    if (urls == null) {
+      setState(() => _error = '该素材缺少完整的正/侧/背三张图，无法整组应用');
+      return;
+    }
     setState(() {
       _splitting = true;
       _error = null;
     });
     try {
-      final urls = await ref.read(blueprintImageServiceProvider).galleryViewsFromSheet(
-            asset.imageUrl,
-            slug: _entryKey.isEmpty ? _entryName : _entryKey,
-          );
+      // 图库素材已按组分张存好：整组直接采用，不再本地拆图。
       if (!mounted) return;
       setState(() {
         _urls.addAll(urls);
         _splitting = false;
       });
+      await _cropPortrait(urls['front'] ?? '');
       await _persist();
     } on ApiException catch (e) {
       if (mounted) {
@@ -210,6 +217,20 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           _error = '图库素材应用失败，请稍后重试';
         });
       }
+    }
+  }
+
+  /// 三视图完成后自动从正面图裁剪证件照；裁剪失败不阻断三视图保存。
+  Future<void> _cropPortrait(String frontUrl) async {
+    if (!_isCharacter || frontUrl.isEmpty) return;
+    try {
+      final url = await ref.read(blueprintImageServiceProvider).idPhotoFromFront(
+            frontUrl,
+            slug: _entryKey.isEmpty ? _entryName : _entryKey,
+          );
+      if (mounted) setState(() => _portraitUrl = url);
+    } catch (_) {
+      // 证件照兜底失败：头卡仍会回落正面三视图，不提示打断。
     }
   }
 
@@ -235,6 +256,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           name: widget.character!.name,
           role: widget.character!.role,
           threeViewUrls: Map<String, String>.from(_urls),
+          portraitUrl: _portraitUrl,
         );
       } else {
         await service.saveItemMedia(
@@ -296,7 +318,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
                 onPressed: _busy || _splitting ? null : _pickFromGallery,
                 icon: Icon(Icons.photo_library_outlined,
                     size: _splitting ? 14 : 16),
-                label: Text(_splitting ? '拆图中…' : '图库'),
+                label: Text(_splitting ? '应用中…' : '图库'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 34),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -327,7 +349,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
         Text(
           _busy
               ? '三视图串行生成中（约 1-3 分钟），正面图会作为侧/背参考锁定同一角色。'
-              : '先出正面，再以正面为参考出侧面、背面；构图不满意可重新生成。',
+              : '先出正面，再以正面为参考出侧面、背面；每张消耗 50 积分，完成后自动裁剪证件照，构图不满意可重新生成。',
           style: const TextStyle(fontSize: 10.5, height: 1.5, color: AppColors.text3),
         ),
       ],
@@ -516,7 +538,7 @@ const List<({String value, String label})> kGalleryStyleFilters = [
   (value: 'semi_realistic', label: '半写实'),
 ];
 
-/// 弹出图库素材选择（人物三视图拼图），返回选中的素材；取消返回 null。
+/// 弹出图库素材选择（人物三视图一组三张），返回选中的素材组；取消返回 null。
 Future<GalleryAsset?> showGalleryAssetSheet(BuildContext context) {
   return showModalBottomSheet<GalleryAsset>(
     context: context,
@@ -607,7 +629,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                   SizedBox(width: 5),
                   Expanded(
                     child: Text(
-                      '免费素材：拼图自动拆成正/侧/背三张，不消耗 AI 额度',
+                      '免费素材：一组三张（正/侧/背）整组选用，自动裁剪证件照，不消耗 AI 额度',
                       style:
                           TextStyle(fontSize: 11, color: AppColors.text3),
                     ),
@@ -731,16 +753,25 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Image.network(
-                                          AppConfig.resolveAssetUrl(
-                                              asset.imageUrl),
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Center(
-                                            child: Icon(Icons.broken_image_outlined,
-                                                size: 22,
-                                                color: AppColors.text3),
-                                          ),
+                                        Row(
+                                          children: [
+                                            for (final angle in const ['front', 'side', 'back'])
+                                              Expanded(
+                                                child: SizedBox.expand(
+                                                  child: Image.network(
+                                                    AppConfig.resolveAssetUrl(
+                                                        asset.views[angle] ?? ''),
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, __, ___) =>
+                                                        const Center(
+                                                      child: Icon(Icons.broken_image_outlined,
+                                                          size: 18,
+                                                          color: AppColors.text3),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                         Positioned(
                                           left: 0,
