@@ -7,6 +7,7 @@ import '../../features/chat/data/chat_providers.dart';
 import '../../features/message/data/notification_landing.dart';
 import '../../features/user_center/data/user_center_providers.dart';
 import '../providers/auth_providers.dart';
+import '../utils/app_time.dart';
 import 'local_notifier.dart';
 import 'realtime_socket.dart';
 
@@ -31,6 +32,11 @@ class NotificationPoller {
   static const Duration _idleInterval = Duration(minutes: 5);
 
   static const int _pageSize = 10;
+
+  /// 只有近 7 天内产生的通知才弹系统通知；更早的未读只留在消息中心。
+  ///
+  /// 长时间未登录后回来，积压的历史未读不该一次性涌进通知栏。
+  static const Duration _popWindow = Duration(days: 7);
 
   StreamSubscription<RealtimeEvent>? _realtime;
   Duration _cadence = _interval;
@@ -92,6 +98,15 @@ class NotificationPoller {
     _timer = Timer.periodic(target, (_) => _poll());
   }
 
+  /// 是否落在可弹窗的时间窗内。时间缺失或解析失败一律按「不弹」处理，
+  /// 宁可少弹也不能把历史积压当成新消息弹出来。
+  bool _withinPopWindow(String? createdAt) {
+    final created = AppTime.parse(createdAt);
+    if (created == null) return false;
+    final age = DateTime.now().toUtc().difference(created.toUtc());
+    return age <= _popWindow;
+  }
+
   Future<void> _poll() async {
     if (_polling) return;
     if (!_ref.read(authControllerProvider).isAuthenticated) return;
@@ -108,6 +123,7 @@ class NotificationPoller {
         // 首拉只登记基线，对已存在的未读不补弹；之后仅对「新未读」弹窗。
         if (!firstSeen) continue;
         if (item.read) continue;
+        if (!_withinPopWindow(item.createdAt)) continue;
         await LocalNotifier.show(
           id: id,
           title: item.title.isEmpty ? '新消息' : item.title,
