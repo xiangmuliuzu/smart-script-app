@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../ai_skill_files_page.dart';
 import '../data/ai_models.dart';
 import '../data/ai_providers.dart';
 import 'ai_option_field.dart';
@@ -44,23 +45,51 @@ class AiSkillSelector extends ConsumerWidget {
         : current.skillName.isEmpty
             ? null
             : current.skillName;
-    return AiOptionField(
-      label: '导演(skill)',
-      placeholder: '请选择导演',
-      selectedLabel: selectedLabel,
-      enabled: enabled,
-      onTap: () async {
-        final pick = await showAiOptionPicker<int>(
-          context,
-          title: '选择导演 (skill)',
-          selected: selectedSkillId,
-          options: [
-            for (final skill in skills)
-              AiOption<int>(value: skill.id, label: skill.skillName),
-          ],
-        );
-        if (pick != null) onChanged(pick.value);
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AiOptionField(
+          label: '导演(skill)',
+          placeholder: '请选择导演',
+          selectedLabel: selectedLabel,
+          enabled: enabled,
+          onTap: () async {
+            final pick = await showAiOptionPicker<int>(
+              context,
+              title: '选择导演 (skill)',
+              selected: selectedSkillId,
+              options: [
+                for (final skill in skills)
+                  AiOption<int>(value: skill.id, label: skill.skillName),
+              ],
+            );
+            if (pick != null) onChanged(pick.value);
+          },
+        ),
+        if (selectedSkillId != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: enabled
+                  ? () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AiSkillFilesPage(
+                            skillId: selectedSkillId!,
+                            skillName: selectedLabel ?? '',
+                          ),
+                        ),
+                      )
+                  : null,
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('查看/编辑内容'),
+            ),
+          ),
+      ],
     );
   }
 }

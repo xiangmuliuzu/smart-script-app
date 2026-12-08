@@ -434,3 +434,93 @@ void _appendLine(StringBuffer sb, String text, int depth) {
   }
   sb.write(text);
 }
+
+/// skill 包内单个文件（GET /api/v1/content/ai/skills/{id}/files 的 files 元素）。
+class AiSkillFileItem {
+  const AiSkillFileItem({
+    this.path = '',
+    this.name = '',
+    this.size = 0,
+    this.baseSize = 0,
+    this.edited = false,
+    this.orphan = false,
+  });
+
+  final String path;
+  final String name;
+  final int size;
+  final int baseSize;
+
+  /// 当前用户改过该文件。
+  final bool edited;
+
+  /// 公司基线已下架、但本人还留着覆盖。
+  final bool orphan;
+
+  factory AiSkillFileItem.fromJson(Map<String, dynamic> json) =>
+      AiSkillFileItem(
+        path: _text(json['path']),
+        name: _text(json['name']),
+        size: _int(json['size']),
+        baseSize: _int(json['baseSize']),
+        edited: json['edited'] == true,
+        orphan: json['orphan'] == true,
+      );
+}
+
+/// 某 skill 的文件清单（目录树数据源）。
+class AiSkillFiles {
+  const AiSkillFiles({
+    this.skillId = 0,
+    this.skillName = '',
+    this.customized = false,
+    this.customizedFiles = 0,
+    this.baseChanged = false,
+    this.files = const <AiSkillFileItem>[],
+  });
+
+  final int skillId;
+  final String skillName;
+  final bool customized;
+  final int customizedFiles;
+
+  /// 公司原版在本人首次定制后更新过。
+  final bool baseChanged;
+  final List<AiSkillFileItem> files;
+
+  factory AiSkillFiles.fromJson(Map<String, dynamic> json) => AiSkillFiles(
+        skillId: _int(json['skillId']),
+        skillName: _text(json['skillName']),
+        customized: json['customized'] == true,
+        customizedFiles: _int(json['customizedFiles']),
+        baseChanged: json['baseChanged'] == true,
+        files: (json['files'] is List ? json['files'] as List : const [])
+            .whereType<Map>()
+            .map((item) => AiSkillFileItem.fromJson(
+                item.map((key, value) => MapEntry('$key', value))))
+            .toList(),
+      );
+}
+
+/// 单个 skill 文件内容（本人覆盖优先）。
+class AiSkillFileContent {
+  const AiSkillFileContent({
+    this.path = '',
+    this.content = '',
+    this.baseContent = '',
+    this.edited = false,
+  });
+
+  final String path;
+  final String content;
+  final String baseContent;
+  final bool edited;
+
+  factory AiSkillFileContent.fromJson(Map<String, dynamic> json) =>
+      AiSkillFileContent(
+        path: _text(json['path']),
+        content: _text(json['content']),
+        baseContent: _text(json['baseContent']),
+        edited: json['edited'] == true,
+      );
+}

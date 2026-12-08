@@ -451,6 +451,53 @@ class AiRepository {
         .toList();
   }
 
+  /// 当前用户视角下的 skill 文件清单（本人覆盖优先）。
+  Future<AiSkillFiles> skillFiles(int skillId) async {
+    final data = await _api.get<Map<String, dynamic>>(
+      '$_contentPrefix/skills/$skillId/files',
+      parser: _map,
+    );
+    if (data == null) throw ApiException('导演内容加载失败');
+    return AiSkillFiles.fromJson(data);
+  }
+
+  /// 读取 skill 包内单个文件（含公司原版内容，便于对比/还原）。
+  Future<AiSkillFileContent> skillFile(int skillId, String path) async {
+    final data = await _api.get<Map<String, dynamic>>(
+      '$_contentPrefix/skills/$skillId/file',
+      query: {'path': path},
+      parser: _map,
+    );
+    if (data == null) throw ApiException('文件内容加载失败');
+    return AiSkillFileContent.fromJson(data);
+  }
+
+  /// 保存本人对该文件的修改（只影响自己账号）。
+  Future<void> saveSkillFile(int skillId, String path, String content) async {
+    await _api.put<dynamic>(
+      '$_contentPrefix/skills/$skillId/file',
+      data: <String, dynamic>{'path': path, 'content': content},
+      parser: (json) => json,
+    );
+  }
+
+  /// 还原单个文件为公司原版。
+  Future<void> revertSkillFile(int skillId, String path) async {
+    await _api.delete<dynamic>(
+      '$_contentPrefix/skills/$skillId/file',
+      data: <String, dynamic>{'path': path},
+      parser: (json) => json,
+    );
+  }
+
+  /// 还原整个 skill 为公司当前最新版基线。
+  Future<void> revertSkill(int skillId) async {
+    await _api.delete<dynamic>(
+      '$_contentPrefix/skills/$skillId/override',
+      parser: (json) => json,
+    );
+  }
+
   /// AI 分镜：{script, style} → {content, recordId}（完成的分镜可直接出售）。
   Future<AiWriteResult> storyboard({
     required String script,
