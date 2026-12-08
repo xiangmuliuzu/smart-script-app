@@ -122,6 +122,34 @@ class VideoRepository {
     return videoId;
   }
 
+  /// 自由创作：只用提示词生成，不关联剧本、分镜与资产，返回新视频 ID。
+  Future<int> createFromPrompt({
+    required String prompt,
+    String? model,
+    String? title,
+    String? summary,
+  }) async {
+    final data = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.contentVideoPrompt,
+      data: {
+        'prompt': prompt.trim(),
+        if (model != null && model.isNotEmpty) 'model': model,
+        if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (summary != null && summary.trim().isNotEmpty)
+          'summary': summary.trim(),
+      },
+      parser: _mapParser,
+    );
+    final rawVideo = data?['video'];
+    final videoId = rawVideo is Map
+        ? (rawVideo['videoId'] as num?)?.toInt()
+        : (data?['videoId'] as num?)?.toInt();
+    if (videoId == null || videoId <= 0) {
+      throw ApiException('创建视频任务失败');
+    }
+    return videoId;
+  }
+
   /// 本地视频上传（≤500MB），走 multipart 直接从磁盘读取。
   Future<int> uploadVideo({
     required int workId,

@@ -277,6 +277,8 @@ class ApiEndpoints {
   static const String contentVideoModels = '/content/videos/models';
   /// 上传本地视频（multipart: file + AppWorkVideoUploadDto 字段）
   static const String contentVideoUpload = '/content/videos/upload';
+  /// 自由创作视频：只按提示词生成，不关联剧本与分镜
+  static const String contentVideoPrompt = '/content/videos/prompt';
   /// 按分镜创建生成任务（body: storyboardId/model/prompt/...）
   static String contentVideoById(int videoId) => '/content/videos/$videoId';
   /// 作品的生成记录
