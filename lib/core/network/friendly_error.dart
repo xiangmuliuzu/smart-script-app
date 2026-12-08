@@ -54,8 +54,6 @@ class FriendlyError {
         return '请勿重复提交';
       case 40907:
         return '该昵称已被使用，请更换后重试';
-      case 40908:
-        return '创作者申请正在审核或已通过，请勿重复提交';
       case 40100:
       case 40101:
       case 40102:

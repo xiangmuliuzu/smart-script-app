@@ -378,7 +378,6 @@ class IdentitySummary {
     this.userId,
     this.accountType,
     this.realNameStatus = 'NOT_SUBMITTED',
-    this.authorCapability = false,
     this.roleCodes = const [],
     this.permissionCodes = const [],
   });
@@ -388,7 +387,6 @@ class IdentitySummary {
   final int? userId;
   final String? accountType;
   final String realNameStatus;
-  final bool authorCapability;
   final List<String> roleCodes;
   final List<String> permissionCodes;
 
@@ -398,7 +396,6 @@ class IdentitySummary {
         userId: (json['userId'] as num?)?.toInt(),
         accountType: json['accountType'] as String?,
         realNameStatus: json['realNameStatus'] as String? ?? 'NOT_SUBMITTED',
-        authorCapability: json['authorCapability'] as bool? ?? false,
         roleCodes: (json['roleCodes'] as List?)?.whereType<String>().toList() ?? const [],
         permissionCodes:
             (json['permissionCodes'] as List?)?.whereType<String>().toList() ?? const [],

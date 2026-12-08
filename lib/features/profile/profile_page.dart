@@ -128,7 +128,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                     ),
                   ),
                 ),
-                if (user.authorCapability)
+                // 实名通过即可创作，创作者工作台据此展示；甲方仍保留选品工作台。
+                if (user.isRealNameApproved && !user.isClient)
                   _CreatorBentoSection(ref: ref)
                 else if (user.isClient)
                   _ClientBentoSection(ref: ref),
@@ -137,7 +138,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
                   child: _QuickToolRow(
                     ref: ref,
-                    isCreator: user.authorCapability,
+                    isCreator: user.isRealNameApproved && !user.isClient,
                   ),
                 ),
                 _CardBox(
@@ -420,13 +421,6 @@ class _ProfileDrawer extends StatelessWidget {
                 _checkForUpdate(context);
               },
             ),
-            // 申请入口只取决于当前能力，关闭后即使账号类型仍是创作者也可重新申请。
-            if (!user.authorCapability)
-              _DrawerItem(
-                icon: Icons.workspace_premium_outlined,
-                label: '成为创作者',
-                onTap: () => _push(context, RoutePath.creatorApply),
-              ),
             const Divider(height: 1, color: AppColors.divider),
             _DrawerItem(
               icon: Icons.logout,
@@ -543,9 +537,9 @@ class _Header extends StatelessWidget {
     final approved = state == RealNameState.approved;
     final nickname =
         (user.nickname == null || user.nickname!.isEmpty) ? '未设置用户名称' : user.nickname!;
-    final roleSubtitle = user.authorCapability
-        ? '认证创作者 · 剧本与漫剧工作台'
-        : (user.isClient ? '认证甲方 · 剧本选品与合作' : user.userType.label);
+    final roleSubtitle = user.isClient
+        ? '认证甲方 · 剧本选品与合作'
+        : (user.isRealNameApproved ? '认证创作者 · 剧本与漫剧工作台' : user.userType.label);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),

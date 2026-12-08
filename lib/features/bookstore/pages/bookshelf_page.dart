@@ -210,7 +210,6 @@ class _IdentityCard extends StatelessWidget {
           // 业务准入：实名通过才可下载素材，与角色授权独立判断
           _line('素材下载',
               payload.downloadable ? '已开放（实名通过）' : '需先完成实名认证'),
-          _line('作者能力', identity.authorCapability ? '已开通' : '未开通'),
           _line('角色', identity.roleCodes.isEmpty ? '无' : identity.roleCodes.join('、')),
           _line('权限数', '${identity.permissionCodes.length}'),
         ],

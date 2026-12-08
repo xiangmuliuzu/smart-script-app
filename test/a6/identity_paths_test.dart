@@ -63,7 +63,6 @@ const _guestIdentity = {
   'userId': null,
   'accountType': null,
   'realNameStatus': 'NOT_SUBMITTED',
-  'authorCapability': false,
   'roleCodes': <String>[],
   'permissionCodes': <String>[],
 };
@@ -140,7 +139,6 @@ void main() {
       expect(id.guest, isTrue);
       expect(id.userId, isNull);
       expect(id.realNameStatus, 'NOT_SUBMITTED', reason: '缺字段不得默认为已实名');
-      expect(id.authorCapability, isFalse);
       expect(id.roleCodes, isEmpty);
     });
 
@@ -253,7 +251,6 @@ void main() {
       const user = User(userId: 0, userType: UserType.user);
       expect(user.roles, isEmpty);
       expect(user.isRealNameApproved, isFalse);
-      expect(user.authorCapability, isFalse);
     });
   });
 

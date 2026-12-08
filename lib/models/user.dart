@@ -26,7 +26,6 @@ class User {
     this.realNameStatus = 'NOT_SUBMITTED',
     this.roles = const [],
     this.permissions = const [],
-    this.authorCapability = false,
     this.hasPassword = false,
   });
 
@@ -45,9 +44,6 @@ class User {
 
   /// 权限标识：用于入口/按钮级授权判断；接口侧仍会独立校验，客户端判断只控制展示。
   final List<String> permissions;
-
-  /// 作者能力：账号是否已开通作者能力，与角色、实名均独立。
-  final bool authorCapability;
 
   /// 是否已设置密码（A5）：账号安全页据此在「首次设置密码」与「修改密码」间选择入口。
   final bool hasPassword;
@@ -82,7 +78,6 @@ class User {
         permissions:
             (json['permissions'] as List?)?.whereType<String>().toList() ??
                 const [],
-        authorCapability: json['authorCapability'] as bool? ?? false,
         hasPassword: json['hasPassword'] as bool? ?? false,
       );
 
@@ -96,7 +91,6 @@ class User {
         'realNameStatus': realNameStatus,
         'roles': roles,
         'permissions': permissions,
-        'authorCapability': authorCapability,
         'hasPassword': hasPassword,
       };
 }

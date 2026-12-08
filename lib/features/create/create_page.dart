@@ -69,14 +69,14 @@ class _CreatePageState extends ConsumerState<CreatePage> {
     // 不误弹「登录已失效」。
     final auth = ref.watch(authControllerProvider);
     final authStatus = auth.status;
-    final canCreate = auth.user?.authorCapability == true;
+    final canCreate = auth.user?.isRealNameApproved == true;
     final loggedIn = authStatus == AuthStatus.authenticated;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('我的作品'),
         actions: [
-          // 新建入口仅对已开通创作能力的用户展示：先选 AI 创作或自己编辑。
+          // 新建入口仅对已实名通过的用户展示：先选 AI 创作或自己编辑。
           if (loggedIn && canCreate)
             TextButton.icon(
               onPressed: () => _showStartChoice(context),
@@ -95,16 +95,16 @@ class _CreatePageState extends ConsumerState<CreatePage> {
                 onLogin: () => AuthGuard.requireLogin(context, ref,
                     target: RoutePath.create),
               ),
-            // 未开通或被关闭能力：阻断创作并引导申请。
+            // 未实名或实名未通过：阻断创作并引导实名认证。
             AuthStatus.authenticated when !canCreate => Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('请先申请开通创作者能力'),
+                    const Text('请先完成实名认证后创作'),
                     const SizedBox(height: 16),
                     FilledButton(
-                      onPressed: () => context.push(RoutePath.creatorApply),
-                      child: const Text('去申请'),
+                      onPressed: () => context.push(RoutePath.realName),
+                      child: const Text('去实名认证'),
                     ),
                   ],
                 ),

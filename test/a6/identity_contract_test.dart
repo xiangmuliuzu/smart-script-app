@@ -36,14 +36,12 @@ void main() {
       'userId': 88,
       'accountType': '02',
       'realNameStatus': 'APPROVED',
-      'authorCapability': true,
       'roleCodes': ['author'],
       'permissionCodes': ['content:work:query', 'content:work:add'],
     });
     expect(summary.userId, 88);
     expect(summary.accountType, '02');
     expect(summary.realNameStatus, 'APPROVED');
-    expect(summary.authorCapability, isTrue);
     expect(summary.roleCodes, ['author']);
     expect(summary.permissionCodes.length, 2);
   });
@@ -93,20 +91,6 @@ void main() {
     expect(scoped.hasPermission(''), isFalse);
   });
 
-  test('A6 作者能力与账号类型不互相推导', () {
-    const creatorWithoutCapability = User(userId: 1, userType: UserType.creator);
-    expect(creatorWithoutCapability.isCreator, isTrue);
-    expect(creatorWithoutCapability.authorCapability, isFalse);
-
-    const userWithCapability = User(
-      userId: 2,
-      userType: UserType.user,
-      authorCapability: true,
-    );
-    expect(userWithCapability.authorCapability, isTrue);
-    expect(userWithCapability.isCreator, isFalse);
-  });
-
   test('A6 用户模型序列化保留身份字段（供本地缓存恢复）', () {
     const user = User(
       userId: 7,
@@ -114,13 +98,11 @@ void main() {
       realNameStatus: 'APPROVED',
       roles: ['author'],
       permissions: ['content:work:query'],
-      authorCapability: true,
     );
     final restored = User.fromJson(user.toJson());
     expect(restored.realNameStatus, 'APPROVED');
     expect(restored.roles, ['author']);
     expect(restored.permissions, ['content:work:query']);
-    expect(restored.authorCapability, isTrue);
   });
 
   test('A6 公开入口与受保护入口的边界（规格 §8.1）', () {

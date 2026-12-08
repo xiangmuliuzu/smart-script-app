@@ -11,11 +11,8 @@ import 'package:script_app/core/storage/secure_token_storage.dart';
 import 'package:script_app/features/auth/data/auth_repository.dart';
 import 'package:script_app/features/create/create_page.dart';
 import 'package:script_app/features/create/data/author_work_providers.dart';
-import 'package:script_app/features/profile/pages/creator_apply_page.dart';
-import 'package:script_app/features/user_center/data/user_center_models.dart';
-import 'package:script_app/features/user_center/data/user_center_providers.dart';
-import 'package:script_app/models/user.dart';
 import 'package:script_app/features/user_center/data/paged_data.dart';
+import 'package:script_app/models/user.dart';
 
 class _Repository implements AuthRepository {
   _Repository(this.user);
@@ -24,6 +21,13 @@ class _Repository implements AuthRepository {
   Future<User> me() async => user;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RealNamePlaceholder extends StatelessWidget {
+  const _RealNamePlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Text('实名认证页'));
 }
 
 void main() {
@@ -44,8 +48,6 @@ void main() {
         expect(query.pageSize, 12);
         return const PagedData(total: 0, list: []);
       }),
-      creatorApplyStatusProvider.overrideWith((ref) async =>
-          const CreatorApplyStatus(state: CreatorApplyState.notSubmitted)),
     ]);
     container.read(authControllerProvider);
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -54,38 +56,40 @@ void main() {
     return container;
   }
 
+  // 创作准入只看实名：账号类型（普通用户/创作者）不再赋予创作权限。
   for (final type in [UserType.user, UserType.creator]) {
-    testWidgets('$type without capability cannot load or create works and can apply', (tester) async {
+    testWidgets('$type 未实名不能加载或新建作品，并引导实名认证', (tester) async {
       var requests = 0;
       final container = await tester.runAsync(() => containerFor(
           User(userId: 1, userType: type), () => requests++));
       final router = GoRouter(initialLocation: RoutePath.create, routes: [
         GoRoute(path: RoutePath.create, builder: (_, __) => const CreatePage()),
-        GoRoute(path: RoutePath.creatorApply, builder: (_, __) => const CreatorApplyPage()),
+        GoRoute(path: RoutePath.realName, builder: (_, __) => const _RealNamePlaceholder()),
       ]);
       addTearDown(router.dispose);
       await tester.pumpWidget(UncontrolledProviderScope(
           container: container!, child: MaterialApp.router(routerConfig: router)));
       await tester.pumpAndSettle();
-      expect(find.text('请先申请开通创作者能力'), findsOneWidget);
+      expect(find.text('请先完成实名认证后创作'), findsOneWidget);
       expect(find.text('新建'), findsNothing);
       expect(requests, 0);
-      await tester.tap(find.text('去申请'));
+      await tester.tap(find.text('去实名认证'));
       await tester.pumpAndSettle();
-      expect(find.text('提交申请'), findsOneWidget);
+      expect(find.text('实名认证页'), findsOneWidget);
     });
   }
 
-  testWidgets('ordinary account with capability can load works and create', (tester) async {
+  testWidgets('实名通过的普通账号可以加载并新建作品', (tester) async {
     var requests = 0;
     final container = await tester.runAsync(() => containerFor(
-        const User(userId: 1, userType: UserType.user, authorCapability: true),
+        const User(
+            userId: 1, userType: UserType.user, realNameStatus: 'APPROVED'),
         () => requests++));
     await tester.pumpWidget(UncontrolledProviderScope(
         container: container!, child: const MaterialApp(home: CreatePage())));
     await tester.pumpAndSettle();
     expect(find.text('新建'), findsOneWidget);
-    expect(find.text('请先申请开通创作者能力'), findsNothing);
+    expect(find.text('请先完成实名认证后创作'), findsNothing);
     expect(requests, 1);
   });
 }

@@ -93,7 +93,6 @@ import '../../features/profile/pages/phone_change_page.dart';
 import '../../features/profile/pages/email_change_page.dart';
 import '../../features/profile/pages/profile_edit_page.dart';
 import '../../features/profile/pages/real_name_page.dart';
-import '../../features/profile/pages/creator_apply_page.dart';
 import '../../features/profile/pages/user_profile_page.dart';
 import '../../features/profile/pages/user_follow_list_page.dart';
 import '../../features/profile/pages/blocked_users_page.dart';
@@ -189,10 +188,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           }
           return Uri(path: _loginRequired, queryParameters: {'target': state.uri.toString()}).toString();
         case AuthStatus.authenticated:
-          // 创作子页面（含深链）统一按能力准入，账号类型不赋予创作权限。
+          // 创作子页面（含深链）统一按实名准入，账号类型不赋予创作权限。
           if (loc.startsWith('${RoutePath.create}/') &&
-              auth.user?.authorCapability != true) {
-            return RoutePath.creatorApply;
+              auth.user?.isRealNameApproved != true) {
+            return RoutePath.realName;
           }
           if (isAuthPage) {
             // 登录成功的那一刻，回跳由登录页自己完成：它要把目标页替换进
@@ -514,11 +513,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: RoutePath.realName,
         name: RouteName.realName,
         builder: (_, __) => const RealNamePage(),
-      ),
-      GoRoute(
-        path: RoutePath.creatorApply,
-        name: RouteName.creatorApply,
-        builder: (_, __) => const CreatorApplyPage(),
       ),
       GoRoute(
         path: RoutePath.userProfile,

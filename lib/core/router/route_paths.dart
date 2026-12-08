@@ -62,7 +62,6 @@ class RoutePath {
   static String userFollowListUrl(int userId, {required bool following}) =>
       '$userFollowList?userId=$userId&following=${following ? 1 : 0}';
   static const String realName = '/profile/real-name';
-  static const String creatorApply = '/profile/creator-apply';
   static const String accountSecurity = '/profile/security';
   static const String phoneChange = '/profile/security/phone';
   static const String emailChange = '/profile/security/email';
@@ -496,7 +495,6 @@ class RouteName {
   static const String userFollowList = 'userFollowList';
   static const String blockedUsers = 'blockedUsers';
   static const String realName = 'realName';
-  static const String creatorApply = 'creatorApply';
   static const String accountSecurity = 'accountSecurity';
   static const String phoneChange = 'phoneChange';
   static const String emailChange = 'emailChange';
