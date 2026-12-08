@@ -621,7 +621,8 @@ class BlueprintPersonCard extends StatelessWidget {
               gender: character.gender,
               width: 100,
               height: 128,
-              flag: 'AI 立绘',
+              imageUrl: character.displayImageUrl,
+              flag: character.displayImageUrl.isNotEmpty ? '已生成' : 'AI 立绘',
             ),
             const SizedBox(height: 7),
             Text(

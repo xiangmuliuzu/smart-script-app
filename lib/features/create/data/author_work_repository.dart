@@ -84,9 +84,12 @@ class AuthorWorkRepository {
     String? cover,
     List<int>? tagIds,
     int? channelId,
+    /// 未确权作品的单一售价（后端 updateWorkBase 的 price 字段）。
+    double? price,
     double? priceNonExclusive,
     double? priceExclusive,
     double? priceAdaptation,
+    List<Map<String, dynamic>>? licensePrices,
   }) async {
     final body = _compact({
       'title': title,
@@ -94,9 +97,11 @@ class AuthorWorkRepository {
       'cover': cover,
       'tagIds': tagIds,
       'channelId': channelId,
+      'price': price,
       'priceNonExclusive': priceNonExclusive,
       'priceExclusive': priceExclusive,
       'priceAdaptation': priceAdaptation,
+      'licensePrices': licensePrices,
     });
     // 重新写回 summary：_compact 会丢弃空串，但后端支持把 summary 置空，
     // 故只要调用方显式传了 summary（含空串）就必须下发；其它字段语义不变。

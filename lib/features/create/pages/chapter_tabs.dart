@@ -111,6 +111,8 @@ class ChapterTextTab extends StatelessWidget {
     required this.started,
     required this.onStartWriting,
     required this.onAiCreate,
+    this.onBulkTrial,
+    this.bulkTrialBusy = false,
   });
 
   final TextEditingController controller;
@@ -119,12 +121,40 @@ class ChapterTextTab extends StatelessWidget {
   final VoidCallback onStartWriting;
   final VoidCallback onAiCreate;
 
+  /// 非空时在正文区展示「一键试读」入口（批量勾选试读章节）。
+  final VoidCallback? onBulkTrial;
+  final bool bulkTrialBusy;
+
+  Widget _bulkTrialLink() {
+    final enabled = onBulkTrial != null && !bulkTrialBusy;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: InkWell(
+        onTap: enabled ? onBulkTrial : null,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+          child: Text(
+            '一键试读 · 批量选择章节',
+            style: TextStyle(
+              fontSize: 12,
+              decoration: TextDecoration.underline,
+              decorationColor: enabled ? AppColors.primary : AppColors.text3,
+              color: enabled ? AppColors.primary : AppColors.text3,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!started && controller.text.trim().isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(12, 16, 12, 90),
         children: [
+          if (onBulkTrial != null) _bulkTrialLink(),
           ChapterEmptyCard(
             icon: Icons.description_outlined,
             title: '这一集还没写正文',
@@ -139,6 +169,11 @@ class ChapterTextTab extends StatelessWidget {
     }
     return Column(
       children: [
+        if (onBulkTrial != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: _bulkTrialLink(),
+          ),
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -403,6 +438,10 @@ class ChapterMetaTab extends StatelessWidget {
                                 name: entry.name,
                                 index: indexOf[entry.key] ?? 0,
                                 size: 26,
+                                imageUrl: blueprint
+                                        .characterByKey(entry.key)
+                                        ?.displayImageUrl ??
+                                    '',
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -453,6 +492,7 @@ class ChapterMetaTab extends StatelessWidget {
                         name: character.name,
                         gender: character.gender,
                         index: indexOf[character.key] ?? 0,
+                        imageUrl: character.displayImageUrl,
                       ),
                   ],
                   edges: [

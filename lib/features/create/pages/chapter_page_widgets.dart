@@ -1,43 +1,202 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../data/author_work_models.dart';
 
 /// 章节页各类小组件（试读开关 / 四段切换 / 悬浮 AI 胶囊 / 空态卡 / 本章资料卡 / 底部状态栏）。
 ///
 /// 拆出本章节页的公共组件，页面只负责状态与数据。
 
 /// 试读开关行：仅「已发布且本章审核通过」时展示，切换即保存。
+///
+/// [onBulkTrial] 非空时在开关下方给一段「一键试读」文字链，点开可多选章节。
 class ChapterTrialRow extends StatelessWidget {
   const ChapterTrialRow({
     super.key,
     required this.value,
     required this.busy,
     required this.onChanged,
+    this.onBulkTrial,
   });
 
   final bool value;
   final bool busy;
   final ValueChanged<bool> onChanged;
+  final VoidCallback? onBulkTrial;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: AppColors.card,
-      padding: const EdgeInsets.fromLTRB(16, 0, 12, 0),
-      child: Row(
+      padding: EdgeInsets.fromLTRB(16, 0, 12, onBulkTrial == null ? 0 : 2),
+      child: Column(
         children: [
-          const Icon(Icons.lock_open_outlined, size: 15, color: AppColors.text3),
-          const SizedBox(width: 6),
-          const Expanded(
-            child: Text('设为试读章节（免费阅读）',
-                style: TextStyle(fontSize: 12.5, color: AppColors.text2)),
+          Row(
+            children: [
+              const Icon(Icons.lock_open_outlined,
+                  size: 15, color: AppColors.text3),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text('设为试读章节（免费阅读）',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.text2)),
+              ),
+              Switch(
+                value: value,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: busy ? null : onChanged,
+              ),
+            ],
           ),
-          Switch(
-            value: value,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onChanged: busy ? null : onChanged,
-          ),
+          if (onBulkTrial != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                onTap: busy ? null : onBulkTrial,
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.only(right: 4, top: 2, bottom: 4),
+                  child: Text(
+                    '一键试读',
+                    style: TextStyle(
+                      fontSize: 12,
+                      decoration: TextDecoration.underline,
+                      decorationColor:
+                          busy ? AppColors.text3 : AppColors.primary,
+                      color: busy ? AppColors.text3 : AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// 一键试读弹层：多选要开放免费阅读的章节。
+///
+/// 只列出审核通过的章节；返回值是「勾选后仍要开启试读」的章节编号集合，
+/// 未出现在集合里的章节会被关闭试读；取消返回 null。
+class BulkTrialSheet extends StatefulWidget {
+  const BulkTrialSheet({
+    super.key,
+    required this.chapters,
+    required this.initialSelected,
+  });
+
+  final List<AuthorChapterItem> chapters;
+  final Set<int> initialSelected;
+
+  @override
+  State<BulkTrialSheet> createState() => _BulkTrialSheetState();
+}
+
+class _BulkTrialSheetState extends State<BulkTrialSheet> {
+  late final Set<int> _selected = {...widget.initialSelected};
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.72,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.text3.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '一键试读',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '勾选需要免费试读的章节；取消勾选会关闭该章试读。',
+                  style: TextStyle(fontSize: 12, color: AppColors.text3),
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: widget.chapters.length,
+                itemBuilder: (context, index) {
+                  final chapter = widget.chapters[index];
+                  final title = chapter.chapterTitle.isEmpty
+                      ? '未命名章节'
+                      : chapter.chapterTitle;
+                  return CheckboxListTile(
+                    value: _selected.contains(chapter.chapterId),
+                    onChanged: (checked) => setState(() {
+                      if (checked == true) {
+                        _selected.add(chapter.chapterId);
+                      } else {
+                        _selected.remove(chapter.chapterId);
+                      }
+                    }),
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(
+                      '第 ${chapter.chapterNo} 章 · $title',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                    subtitle: Text(
+                      chapter.isFree ? '当前已开启试读' : '当前未开启',
+                      style:
+                          const TextStyle(fontSize: 11, color: AppColors.text3),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('取消'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () =>
+                        Navigator.of(context).pop(<int>{..._selected}),
+                    child: const Text('保存试读设置'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

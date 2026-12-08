@@ -315,6 +315,40 @@ class RoutePath {
 
   static String promotionPayUrl(int applyId) => '$promotionPay?id=$applyId';
 
+  // ===== 我的视频（一级入口在「我的」；受 /profile 前缀保护）=====
+  static const String videoCenter = '/profile/videos';
+  static const String videoDetail = '/profile/videos/detail';
+  static const String videoCollection = '/profile/videos/collection';
+  static const String videoGenerate = '/profile/videos/generate';
+  static const String videoUpload = '/profile/videos/upload';
+
+  static String videoDetailUrl(int videoId) => '$videoDetail?id=$videoId';
+
+  static String videoCollectionUrl(int workId, {String? title}) => Uri(
+        path: videoCollection,
+        queryParameters: <String, String>{
+          'workId': '$workId',
+          if (title != null && title.isNotEmpty) 'title': title,
+        },
+      ).toString();
+
+  /// AI 生成视频页；可带作品或分镜预选。
+  static String videoGenerateUrl({int? workId, int? storyboardId}) => Uri(
+        path: videoGenerate,
+        queryParameters: <String, String>{
+          if (workId != null && workId > 0) 'workId': '$workId',
+          if (storyboardId != null && storyboardId > 0)
+            'storyboardId': '$storyboardId',
+        },
+      ).toString();
+
+  static String videoUploadUrl({int? workId}) => Uri(
+        path: videoUpload,
+        queryParameters: <String, String>{
+          if (workId != null && workId > 0) 'workId': '$workId',
+        },
+      ).toString();
+
   // A5 消息中心（列表与详情用查询参数区分，便于登录回跳时整串还原）
   static const String messages = '/profile/messages';
   static const String messageDetail = '/profile/messages/detail';
@@ -522,6 +556,13 @@ class RouteName {
   static const String promotionCreate = 'promotionCreate';
   static const String promotionDetail = 'promotionDetail';
   static const String promotionPay = 'promotionPay';
+
+  // ===== 我的视频 =====
+  static const String videoCenter = 'videoCenter';
+  static const String videoDetail = 'videoDetail';
+  static const String videoCollection = 'videoCollection';
+  static const String videoGenerate = 'videoGenerate';
+  static const String videoUpload = 'videoUpload';
 
   static const String messages = 'messages';
   static const String messageDetail = 'messageDetail';

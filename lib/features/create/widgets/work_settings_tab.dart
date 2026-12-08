@@ -17,9 +17,9 @@ import 'work_delete_dialog.dart';
 
 /// 工作台 Tab2：作品设置。
 ///
-/// 标题 / 简介 / 封面 / 标签 / 三档授权定价走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
+/// 标题 / 简介 / 封面 / 标签 / 授权定价走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
 /// 其中标签为全量覆盖（主分类 1 + 主题 2 + 角色 2 + 情节 2，最多 7 个）；标签墙体系下作品不再设置分类。
-/// 三档定价需同时填写，后端把 price 同步为三档最低价（详情页展示「¥xx 起」，询盘/直购按档取价）。
+/// 确权作品可自定义授权档位（名称/价格/增删，最低价同步为 price）；未确权作品只能设单一 price。
 /// 封面从本地选图，先经 2.9.1 上传拿到 url，保存在「保存」时随基本信息提交。
 /// 编辑闸门：仅审核中锁定，其余状态（含审核通过）均可保存；审核通过作品改动后需重新提交审核。
 class WorkSettingsTab extends ConsumerStatefulWidget {
@@ -38,13 +38,19 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   late final TextEditingController _titleCtrl;
   late final TextEditingController _summaryCtrl;
 
-  /// 三档授权定价（元）：非独家 / 独家 / 改编。
-  late final TextEditingController _nonExclusiveCtrl;
-  late final TextEditingController _exclusiveCtrl;
-  late final TextEditingController _adaptationCtrl;
+  /// 授权定价档位（名称 + 价格），作者可改名、增删。
+  late final List<_TierDraft> _tiers;
 
-  /// 打开页面时三档输入框的初始文本；与当前文本一致 = 作者未改动定价。
-  late final List<String> _initialTiers;
+  /// 打开页面时的档位快照；与当前一致 = 作者未改动定价。
+  late final String _initialTiers;
+
+  /// 未确权作品的单一售价（后端只允许 updateWorkBase 的 price 字段）。
+  late final TextEditingController _singlePriceCtrl;
+  late final String _initialSinglePrice;
+
+  /// 多授权方式定价仅确权作品可用（后端 requireRegisteredCopyright）。
+  bool get _registered =>
+      widget.detail.work.copyrightRegistrationStatus == 'registered';
   bool _saving = false;
   bool _deleting = false;
 
@@ -72,17 +78,31 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     final work = widget.detail.work;
     _titleCtrl = TextEditingController(text: work.title);
     _summaryCtrl = TextEditingController(text: work.summary ?? '');
-    // 旧数据无三档价时以单一价预填非独家档，独家/改编留空待作者补齐。
-    String tierText(double? v) => (v != null && v > 0) ? v.toString() : '';
-    _nonExclusiveCtrl =
-        TextEditingController(text: tierText(work.priceNonExclusive ?? work.price));
-    _exclusiveCtrl = TextEditingController(text: tierText(work.priceExclusive));
-    _adaptationCtrl = TextEditingController(text: tierText(work.priceAdaptation));
-    _initialTiers = [
-      _nonExclusiveCtrl.text,
-      _exclusiveCtrl.text,
-      _adaptationCtrl.text,
-    ];
+    // 旧数据无三档价时以单一价预填第一档，其余档位留空待作者补充。
+    // 整数价不带小数尾巴（1999.0 应显示为 1999），与网页端价格输入保持一致。
+    String tierText(double? v) {
+      if (v == null || v <= 0) return '';
+      return v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+    }
+    final workTiers = work.effectiveLicensePrices;
+    _tiers = workTiers.isEmpty
+        ? [
+            _TierDraft(
+              licenseKey: 'non_exclusive',
+              name: '非独家授权',
+              price: tierText(work.price),
+            ),
+          ]
+        : workTiers
+            .map((tier) => _TierDraft(
+                  licenseKey: tier.licenseKey,
+                  name: tier.licenseName,
+                  price: tierText(tier.price),
+                ))
+            .toList();
+    _initialTiers = _tiersSignature();
+    _singlePriceCtrl = TextEditingController(text: tierText(work.price));
+    _initialSinglePrice = _singlePriceCtrl.text.trim();
     _pendingCover = work.cover;
     _pendingChannelId = work.channelId;
     _tagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
@@ -92,28 +112,73 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   void dispose() {
     _titleCtrl.dispose();
     _summaryCtrl.dispose();
-    _nonExclusiveCtrl.dispose();
-    _exclusiveCtrl.dispose();
-    _adaptationCtrl.dispose();
+    for (final tier in _tiers) {
+      tier.dispose();
+    }
+    _singlePriceCtrl.dispose();
     super.dispose();
   }
 
-  /// 解析并校验三档授权定价；返回 null 表示通过，否则为提示文案。
+  /// 档位快照：key + 名称 + 价格，用于判断作者是否改动。
+  String _tiersSignature() => _tiers
+      .map((t) =>
+          '${t.licenseKey ?? ''}|${t.nameCtrl.text.trim()}|${t.priceCtrl.text.trim()}')
+      .join(';;');
+
+  /// 解析并校验授权定价；返回 null 表示通过，否则为提示文案。
   ///
-  /// 与后端 updateWorkPricing 同口径：三档必填、非负、最多两位小数、上限 9999999999.99。
+  /// 与后端 updateWorkLicensePrices 同口径：至少一档、名称 1-20 字且不重复、
+  /// 价格非负、最多两位小数、上限 9999999999.99、最多 10 档。
   String? _validateTiers() {
-    const labels = ['非独家授权', '独家授权', '改编授权'];
-    final ctrls = [_nonExclusiveCtrl, _exclusiveCtrl, _adaptationCtrl];
-    for (var i = 0; i < 3; i++) {
-      final text = ctrls[i].text.trim();
-      if (text.isEmpty) return '请填写${labels[i]}价格';
+    if (_tiers.isEmpty) return '请至少添加一种授权方式';
+    if (_tiers.length > 10) return '授权方式最多添加 10 种';
+    final names = <String>{};
+    for (final tier in _tiers) {
+      final name = tier.nameCtrl.text.trim();
+      if (name.isEmpty) return '请填写授权方式名称';
+      if (name.length > 20) return '授权方式名称「$name」超过 20 个字符';
+      if (!names.add(name)) return '授权方式名称不能重复：$name';
+      final text = tier.priceCtrl.text.trim();
+      if (text.isEmpty) return '请填写「$name」的价格';
       final value = double.tryParse(text);
-      if (value == null || value < 0 || value > 9999999999.99 ||
+      if (value == null ||
+          value < 0 ||
+          value > 9999999999.99 ||
           !RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(text)) {
-        return '${labels[i]}价格须为 0 到 9999999999.99，最多两位小数';
+        return '「$name」价格须为 0 到 9999999999.99，最多两位小数';
       }
     }
     return null;
+  }
+
+  /// 组装提交给后端的档位列表；未带 key 的新档位由后端生成。
+  List<Map<String, dynamic>> _tierPayload() => _tiers
+      .map((tier) => <String, dynamic>{
+            if (tier.licenseKey != null) 'licenseKey': tier.licenseKey,
+            'licenseName': tier.nameCtrl.text.trim(),
+            'price': double.parse(tier.priceCtrl.text.trim()),
+          })
+      .toList();
+
+  void _addTier() {
+    if (_tiers.length >= 10) {
+      _toast('授权方式最多添加 10 种');
+      return;
+    }
+    setState(() {
+      _tiers.add(_TierDraft(name: '', price: ''));
+    });
+  }
+
+  void _removeTier(_TierDraft tier) {
+    if (_tiers.length <= 1) {
+      _toast('至少保留一种授权方式');
+      return;
+    }
+    setState(() {
+      _tiers.remove(tier);
+      tier.dispose();
+    });
   }
 
   Future<void> _save() async {
@@ -126,31 +191,37 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
       _toast('标题不能超过 $_titleMax 个字符');
       return;
     }
-    // 三档文本与初始值完全一致 = 作者未改动定价（旧单档作品可直接只存基本信息）；
-    // 一旦改动，就按后端 updateWorkPricing 口径要求三档齐全合法。
-    final tiersTouched = _nonExclusiveCtrl.text.trim() != _initialTiers[0] ||
-        _exclusiveCtrl.text.trim() != _initialTiers[1] ||
-        _adaptationCtrl.text.trim() != _initialTiers[2];
-    double? nonExclusive;
-    double? exclusive;
-    double? adaptation;
-    if (tiersTouched) {
-      final tierError = _validateTiers();
-      if (tierError != null) {
-        _toast(tierError);
-        return;
+    // 档位快照与初始值完全一致 = 作者未改动定价（未确权作品可直接只存基本信息）；
+    // 一旦改动，就按后端口径校验整组档位。
+    List<Map<String, dynamic>>? licensePrices;
+    double? singlePrice;
+    if (_registered) {
+      if (_tiersSignature() != _initialTiers) {
+        final tierError = _validateTiers();
+        if (tierError != null) {
+          _toast(tierError);
+          return;
+        }
+        licensePrices = _tierPayload();
       }
-      nonExclusive = double.parse(_nonExclusiveCtrl.text.trim());
-      exclusive = double.parse(_exclusiveCtrl.text.trim());
-      adaptation = double.parse(_adaptationCtrl.text.trim());
+    } else {
+      final text = _singlePriceCtrl.text.trim();
+      if (text != _initialSinglePrice) {
+        final value = double.tryParse(text);
+        if (text.isEmpty ||
+            value == null ||
+            value < 0 ||
+            value > 9999999999.99 ||
+            !RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(text)) {
+          _toast('价格须为 0 到 9999999999.99，最多两位小数');
+          return;
+        }
+        singlePrice = value;
+      }
     }
 
     final workId = widget.detail.work.workId;
     final work = widget.detail.work;
-    final tiersChanged = tiersTouched &&
-        (work.priceNonExclusive != nonExclusive ||
-            work.priceExclusive != exclusive ||
-            work.priceAdaptation != adaptation);
     final coverChanged = _pendingCover != work.cover;
     final oldTagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
     final tagsChanged = _tagIds.length != oldTagIds.length ||
@@ -158,8 +229,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
 
     setState(() => _saving = true);
     try {
-      // A 套一次提交基本信息 + 三档定价（仅定价变化时下发，后端校验三档齐全
-      // 并把 price 同步为最低价）。
+      // A 套一次提交基本信息 + 授权定价（仅定价变化时下发；未确权作品下发单一 price）。
       await ref.read(authorWorkRepositoryProvider).updateWorkBase(
             workId,
             title: title,
@@ -167,9 +237,8 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
             cover: coverChanged ? _pendingCover : null,
             tagIds: tagsChanged ? _tagIds.toList() : null,
             channelId: _pendingChannelId,
-            priceNonExclusive: tiersChanged ? nonExclusive : null,
-            priceExclusive: tiersChanged ? exclusive : null,
-            priceAdaptation: tiersChanged ? adaptation : null,
+            price: singlePrice,
+            licensePrices: licensePrices,
           );
       ref.invalidate(authorWorkDetailProvider(workId));
       ref.invalidate(authorWorkCatalogProvider(workId));
@@ -346,31 +415,69 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     );
   }
 
-  Widget _tierField(
-      String label, TextEditingController controller, bool editable) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
+  Widget _tierRow(_TierDraft tier, bool editable) {
+    const labelStyle = TextStyle(fontSize: 14, color: AppColors.text2);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+      decoration: BoxDecoration(
+        color: AppColors.fill,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
         children: [
-          SizedBox(
-            width: 88,
-            child: Text(label, style: const TextStyle(fontSize: 13)),
-          ),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: editable,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                hintText: '价格（元）',
-                border: InputBorder.none,
-                isDense: true,
+          Row(
+            children: [
+              const SizedBox(
+                width: 64,
+                child: Text('名称', style: labelStyle),
               ),
-            ),
+              Expanded(
+                child: TextField(
+                  controller: tier.nameCtrl,
+                  enabled: editable,
+                  maxLength: 20,
+                  decoration: const InputDecoration(
+                    hintText: '如：短剧改编授权',
+                    border: InputBorder.none,
+                    isDense: true,
+                    counterText: '',
+                  ),
+                ),
+              ),
+              if (editable)
+                IconButton(
+                  onPressed: () => _removeTier(tier),
+                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                  color: AppColors.text3,
+                  tooltip: '删除该授权方式',
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
           ),
-          const Text('元',
-              style: TextStyle(fontSize: 13, color: AppColors.text3)),
+          Row(
+            children: [
+              const SizedBox(
+                width: 64,
+                child: Text('价格（元）', style: labelStyle),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: tier.priceCtrl,
+                  enabled: editable,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    hintText: '请输入价格',
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                ),
+              ),
+              // 与上一行删除按钮等宽，保证两行输入框左右对齐。
+              if (editable) const SizedBox(width: 40),
+            ],
+          ),
         ],
       ),
     );
@@ -617,23 +724,65 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                 ),
               ),
               const Divider(height: 1, indent: 16),
-              // 合作定价（三档授权）：非独家 / 独家 / 改编，需同时填写
+              // 授权定价：确权作品可自定义授权方式与价格；未确权作品只有单一售价
               Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('合作定价',
-                        style: TextStyle(
+                    Text(_registered ? '授权定价' : '作品定价',
+                        style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
-                    const Text('三档价格需同时填写；详情页展示最低价「¥xx 起」，询盘与直购按所选授权档计价。',
-                        style:
-                            TextStyle(fontSize: 12, color: AppColors.text3)),
-                    _tierField('非独家授权', _nonExclusiveCtrl, editable),
-                    _tierField('独家授权', _exclusiveCtrl, editable),
-                    _tierField('改编授权', _adaptationCtrl, editable),
+                    Text(
+                      _registered
+                          ? '可自行修改授权方式名称并添加档位；详情页展示最低价「¥xx 起」，询盘与直购按所选授权档计价。'
+                          : '未完成版权登记的作品按单一价格售卖；完成确权后可设置多种授权方式与定价。',
+                      style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                    ),
+                    if (_registered) ...[
+                      for (final tier in _tiers) _tierRow(tier, editable),
+                      if (editable)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _addTier,
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('添加授权方式'),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ),
+                    ] else
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 72,
+                              child: Text('价格（元）',
+                                  style: TextStyle(fontSize: 14)),
+                            ),
+                            Expanded(
+                              child: TextField(
+                                controller: _singlePriceCtrl,
+                                enabled: editable,
+                                keyboardType: const TextInputType.numberWithOptions(
+                                    decimal: true),
+                                decoration: const InputDecoration(
+                                  hintText: '留空表示议价',
+                                  border: InputBorder.none,
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1089,5 +1238,23 @@ class _CoverPlaceholder extends StatelessWidget {
       ),
       child: const Icon(Icons.image_outlined, size: 24, color: AppColors.text3),
     );
+  }
+}
+
+/// 授权定价档位编辑行（名称 + 价格控制器）。
+///
+/// licenseKey 为 null 表示新增档位，保存时由后端生成 c 开头的 key。
+class _TierDraft {
+  _TierDraft({this.licenseKey, String name = '', String price = ''})
+      : nameCtrl = TextEditingController(text: name),
+        priceCtrl = TextEditingController(text: price);
+
+  final String? licenseKey;
+  final TextEditingController nameCtrl;
+  final TextEditingController priceCtrl;
+
+  void dispose() {
+    nameCtrl.dispose();
+    priceCtrl.dispose();
   }
 }

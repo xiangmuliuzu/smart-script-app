@@ -78,6 +78,11 @@ import '../../features/promotion/pages/promotion_center_page.dart';
 import '../../features/promotion/pages/promotion_create_page.dart';
 import '../../features/promotion/pages/promotion_detail_page.dart';
 import '../../features/promotion/pages/promotion_pay_page.dart';
+import '../../features/video/pages/video_center_page.dart';
+import '../../features/video/pages/video_collection_page.dart';
+import '../../features/video/pages/video_detail_page.dart';
+import '../../features/video/pages/video_generate_page.dart';
+import '../../features/video/pages/video_upload_page.dart';
 import '../../features/home/home_shell.dart';
 import '../../features/message/pages/message_detail_page.dart';
 import '../../features/message/pages/message_list_page.dart';
@@ -982,6 +987,43 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: RouteName.promotionPay,
         builder: (context, state) => PromotionPayPage(
           applyId: int.tryParse(state.uri.queryParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      // ===== 我的视频 =====
+      GoRoute(
+        path: RoutePath.videoCenter,
+        name: RouteName.videoCenter,
+        builder: (_, __) => const VideoCenterPage(),
+      ),
+      GoRoute(
+        path: RoutePath.videoDetail,
+        name: RouteName.videoDetail,
+        builder: (context, state) => VideoDetailPage(
+          videoId: int.tryParse(state.uri.queryParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: RoutePath.videoCollection,
+        name: RouteName.videoCollection,
+        builder: (context, state) => VideoCollectionPage(
+          workId: int.tryParse(state.uri.queryParameters['workId'] ?? '') ?? 0,
+          title: state.uri.queryParameters['title'],
+        ),
+      ),
+      GoRoute(
+        path: RoutePath.videoGenerate,
+        name: RouteName.videoGenerate,
+        builder: (context, state) => VideoGeneratePage(
+          workId: int.tryParse(state.uri.queryParameters['workId'] ?? ''),
+          storyboardId:
+              int.tryParse(state.uri.queryParameters['storyboardId'] ?? ''),
+        ),
+      ),
+      GoRoute(
+        path: RoutePath.videoUpload,
+        name: RouteName.videoUpload,
+        builder: (context, state) => VideoUploadPage(
+          workId: int.tryParse(state.uri.queryParameters['workId'] ?? ''),
         ),
       ),
       // ===== A3 聊天域 =====

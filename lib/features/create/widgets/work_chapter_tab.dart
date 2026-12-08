@@ -9,15 +9,17 @@ import '../../../shared/widgets/common_views.dart';
 import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
 import '../data/chapter_meta_models.dart';
+import '../pages/chapter_page_widgets.dart';
 
 /// 工作台 Tab1：章节目录（写作范式，默认选中）。
 ///
 /// 数据源为工作台详情的章节列表（随 A 套作品详情一次下发，含正文与 isFree/status）；
 /// 点击章节进入全屏写作编辑器；可编辑状态下支持滑动删除（删除走 B 套章节接口）。
 /// 章节行展示中文审核状态和试读标记，便于作者核对章节审核结果。
+/// 顶部提供「一键试读」批量勾选入口（与写作页共用 [BulkTrialSheet]）。
 ///
 /// 新建章节入口由工作台底部按钮统一提供（本组件不再挂 FAB，避免重复入口）。
-class WorkChapterTab extends ConsumerWidget {
+class WorkChapterTab extends ConsumerStatefulWidget {
   const WorkChapterTab({
     super.key,
     required this.workId,
@@ -36,35 +38,148 @@ class WorkChapterTab extends ConsumerWidget {
   final ChapterMetaTable metas;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (chapters.isEmpty) {
+  ConsumerState<WorkChapterTab> createState() => _WorkChapterTabState();
+}
+
+class _WorkChapterTabState extends ConsumerState<WorkChapterTab> {
+  bool _bulkBusy = false;
+
+  List<AuthorChapterItem> get _trialCandidates =>
+      widget.chapters.where((c) => c.chapterId > 0 && c.isApproved).toList()
+        ..sort((a, b) => a.chapterNo.compareTo(b.chapterNo));
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  /// 一键试读：多选章节后按差异逐章保存，最后刷新作品详情。
+  Future<void> _openBulkTrial() async {
+    if (_bulkBusy) return;
+    final eligible = _trialCandidates;
+    if (eligible.isEmpty) {
+      _toast('暂无审核通过的章节');
+      return;
+    }
+    final selected = await showModalBottomSheet<Set<int>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => BulkTrialSheet(
+        chapters: eligible,
+        initialSelected: {
+          for (final chapter in eligible)
+            if (chapter.isFree) chapter.chapterId,
+        },
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final changes = eligible
+        .where((chapter) =>
+            chapter.isFree != selected.contains(chapter.chapterId))
+        .toList();
+    if (changes.isEmpty) {
+      _toast('试读设置没有变化');
+      return;
+    }
+    setState(() => _bulkBusy = true);
+    var changed = 0;
+    try {
+      final repository = ref.read(authorWorkRepositoryProvider);
+      for (final chapter in changes) {
+        await repository.updateChapter(
+          chapter.chapterId,
+          workId: widget.workId,
+          isFree: selected.contains(chapter.chapterId),
+        );
+        changed += 1;
+      }
+      if (!mounted) return;
+      _toast('已更新 $changed 个章节的试读设置');
+    } on ApiException catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (_) {
+      if (mounted) _toast('试读设置失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() => _bulkBusy = false);
+        ref.invalidate(authorWorkDetailProvider(widget.workId));
+        ref.invalidate(authorWorkCatalogProvider(widget.workId));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.chapters.isEmpty) {
       return const EmptyView(
         message: '还没有章节，点底部「新建章节」开始写第一章',
         icon: Icons.edit_note_outlined,
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      itemCount: chapters.length,
-      separatorBuilder: (_, __) =>
-          const Divider(height: 0.5, color: AppColors.divider),
-      itemBuilder: (context, index) {
-        final chapter = chapters[index];
-        return _ChapterTile(
-          chapter: chapter,
-          meta: metas.of(chapter.chapterNo),
-          editable: editable,
-          onTap: () => _openEditor(context, chapter),
-          onDelete: () => _confirmDelete(context, ref, chapter),
-        );
-      },
+    return Column(
+      children: [
+        if (widget.editable)
+          Container(
+            color: AppColors.card,
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+            child: Row(
+              children: [
+                const Icon(Icons.lock_open_outlined,
+                    size: 15, color: AppColors.text3),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    '试读章节可在写作页单独开启，也可在这里批量勾选',
+                    style: TextStyle(fontSize: 12, color: AppColors.text2),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _bulkBusy ? null : _openBulkTrial,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: Text(_bulkBusy ? '保存中…' : '一键试读',
+                      style: const TextStyle(
+                        decoration: TextDecoration.underline,
+                      )),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            itemCount: widget.chapters.length,
+            separatorBuilder: (_, __) =>
+                const Divider(height: 0.5, color: AppColors.divider),
+            itemBuilder: (context, index) {
+              final chapter = widget.chapters[index];
+              return _ChapterTile(
+                chapter: chapter,
+                meta: widget.metas.of(chapter.chapterNo),
+                editable: widget.editable,
+                onTap: () => _openEditor(context, chapter),
+                onDelete: () => _confirmDelete(context, ref, chapter),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   /// 打开全屏写作编辑器（新建 chapterId=0 / 编辑 chapterId 非 0）。
   void _openEditor(BuildContext context, AuthorChapterItem? chapter) {
     context.push(RoutePath.chapterWriteUrl(
-      workId: workId,
+      workId: widget.workId,
       chapterId: chapter?.chapterId,
     ));
   }
@@ -101,8 +216,8 @@ class WorkChapterTab extends ConsumerWidget {
       await ref
           .read(authorWorkRepositoryProvider)
           .deleteChapter(chapter.chapterId);
-      ref.invalidate(authorWorkDetailProvider(workId));
-      ref.invalidate(authorWorkCatalogProvider(workId));
+      ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
       return true;
     } on ApiException catch (e) {
       if (context.mounted) {

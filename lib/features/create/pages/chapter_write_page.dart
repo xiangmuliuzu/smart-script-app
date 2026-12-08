@@ -238,13 +238,21 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   }
 
   bool get _canSetTrial {
-    if (!_editable || _dirty || _chapterId == 0) return false;
+    // 编辑中（_dirty）也允许改试读：试读接口只改 isFree，不涉及正文。
+    if (!_editable || _chapterId == 0) return false;
     final detail = _detail;
     bool approved = false;
     for (final chapter in detail?.chapters ?? const <AuthorChapterItem>[]) {
       if (chapter.chapterId == _chapterId && chapter.isApproved) approved = true;
     }
     return detail?.work.status == 'published' && approved;
+  }
+
+  /// 批量试读入口：编辑中也可用（打开前会先落一次盘，避免刷新详情丢改动）。
+  bool get _canBulkTrial {
+    if (!_editable) return false;
+    return (_detail?.chapters ?? const <AuthorChapterItem>[])
+        .any((chapter) => chapter.chapterId > 0 && chapter.isApproved);
   }
 
   // ================================================================
@@ -392,7 +400,6 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
       setState(() => _isFree = value);
       ref.invalidate(authorWorkDetailProvider(widget.workId));
       ref.invalidate(authorWorkCatalogProvider(widget.workId));
-      ref.invalidate(_editorProvider);
       _toast(value ? '已开启章节试读' : '已关闭章节试读');
     } on ApiException catch (e) {
       if (mounted) _toast(e.message);
@@ -400,6 +407,81 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
       if (mounted) _toast('试读设置未保存，请稍后重试');
     } finally {
       if (mounted) setState(() => _trialSaving = false);
+    }
+  }
+
+  /// 一键试读：一次勾选多章，按差异逐章调用试读接口。
+  ///
+  /// 只处理审核通过的章节；部分失败时停在该章，已写入的章节保持生效，
+  /// 最后统一刷新详情与目录，界面以服务端结果为准。
+  Future<void> _openBulkTrial() async {
+    if (_trialSaving || _saving) return;
+    if (_dirty) {
+      final saved = await _save(silent: true);
+      if (!saved || !mounted) return;
+    }
+    final eligible = (_detail?.chapters ?? const <AuthorChapterItem>[])
+        .where((chapter) => chapter.chapterId > 0 && chapter.isApproved)
+        .toList()
+      ..sort((a, b) => a.chapterNo.compareTo(b.chapterNo));
+    if (eligible.isEmpty) {
+      _toast('暂无审核通过的章节');
+      return;
+    }
+
+    final selected = await showModalBottomSheet<Set<int>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => BulkTrialSheet(
+        chapters: eligible,
+        initialSelected: {
+          for (final chapter in eligible)
+            if (chapter.isFree) chapter.chapterId,
+        },
+      ),
+    );
+    if (selected == null || !mounted) return;
+
+    final changes = eligible
+        .where((chapter) => chapter.isFree != selected.contains(chapter.chapterId))
+        .toList();
+    if (changes.isEmpty) {
+      _toast('试读设置没有变化');
+      return;
+    }
+
+    setState(() => _trialSaving = true);
+    var changed = 0;
+    try {
+      final repository = ref.read(authorWorkRepositoryProvider);
+      for (final chapter in changes) {
+        await repository.updateChapter(
+          chapter.chapterId,
+          workId: widget.workId,
+          isFree: selected.contains(chapter.chapterId),
+        );
+        changed += 1;
+      }
+      if (!mounted) return;
+      if (eligible.any((chapter) => chapter.chapterId == _chapterId)) {
+        setState(() => _isFree = selected.contains(_chapterId));
+      }
+      _toast('已更新 $changed 个章节的试读设置');
+    } on ApiException catch (e) {
+      if (mounted) _toast(e.message);
+    } catch (_) {
+      if (mounted) _toast('试读设置失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() => _trialSaving = false);
+        ref.invalidate(authorWorkDetailProvider(widget.workId));
+        ref.invalidate(authorWorkCatalogProvider(widget.workId));
+        ref.invalidate(_editorProvider);
+      }
     }
   }
 
@@ -856,6 +938,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
                       value: _isFree,
                       busy: _trialSaving || _saving,
                       onChanged: _setTrial,
+                      onBulkTrial: _canBulkTrial ? _openBulkTrial : null,
                     ),
                   Expanded(
                     child: Stack(
@@ -974,6 +1057,8 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
           started: _textStarted,
           onStartWriting: () => setState(() => _textStarted = true),
           onAiCreate: () => _openAiSheet(mode: AiDraftMode.text),
+          onBulkTrial: _canBulkTrial ? _openBulkTrial : null,
+          bulkTrialBusy: _trialSaving || _saving,
         );
       case _ChapterTab.storyboard:
         Map<String, dynamic>? board;

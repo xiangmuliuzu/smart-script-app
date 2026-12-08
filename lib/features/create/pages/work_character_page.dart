@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/services/native_image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/common_views.dart';
 import '../data/author_work_providers.dart';
+import '../data/blueprint_models.dart';
+import '../data/blueprint_providers.dart';
 import '../data/create_providers.dart';
 import '../data/work_character_models.dart';
 
@@ -601,7 +604,7 @@ class _CharacterAvatar extends StatelessWidget {
   }
 }
 
-/// 头像选择弹层：预置库 / 我的上传。
+/// 头像选择弹层：预置库 / 我的上传 / AI 生成（作品资料里的三视图与证件照）。
 class _AvatarPickerSheet extends ConsumerStatefulWidget {
   const _AvatarPickerSheet({required this.workId, required this.character});
 
@@ -739,7 +742,9 @@ class _AvatarPickerSheetState extends ConsumerState<_AvatarPickerSheet> {
           Expanded(
             child: _tab == 0
                 ? _buildPresets(presetsAsync, categories.toList(), presets)
-                : _buildUpload(),
+                : _tab == 1
+                    ? _buildUpload()
+                    : _buildAiImages(),
           ),
           SafeArea(
             top: false,
@@ -949,9 +954,155 @@ class _AvatarPickerSheetState extends ConsumerState<_AvatarPickerSheet> {
       ),
     );
   }
+
+  /// AI 生成图：取作品资料里同名人物的证件照与三视图，选中后只绑定图片地址，
+  /// 不重复上传文件（与 PC 工作台「管理图片」产出的是同一份资料）。
+  Widget _buildAiImages() {
+    final async = ref.watch(workBlueprintProvider(widget.workId));
+    if (async.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (async.hasError) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'AI 生成图片加载失败',
+              style: TextStyle(fontSize: 13, color: AppColors.text3),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () =>
+                  ref.invalidate(workBlueprintProvider(widget.workId)),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final character = _matchBlueprintCharacter(async.valueOrNull);
+    final images = <({String label, String url})>[];
+    if (character != null) {
+      if (character.portraitUrl.isNotEmpty) {
+        images.add((label: '证件照', url: character.portraitUrl));
+      }
+      const viewLabels = {'front': '正视图', 'side': '侧视图', 'back': '后视图'};
+      for (final entry in viewLabels.entries) {
+        final url = character.threeViewUrls[entry.key] ?? '';
+        if (url.isNotEmpty) images.add((label: entry.value, url: url));
+      }
+    }
+
+    if (images.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Text(
+            '「${widget.character.name}」还没有 AI 生成的图片\n可到人物档案里生成三视图和证件照',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.6,
+              color: AppColors.text3,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.78,
+      ),
+      itemCount: images.length,
+      itemBuilder: (context, index) {
+        final image = images[index];
+        final selected = widget.character.avatarUrl ==
+            AppConfig.resolveAssetUrl(image.url);
+        return GestureDetector(
+          onTap: _busy
+              ? null
+              : () => _apply(
+                    () => ref
+                        .read(authorWorkRepositoryProvider)
+                        .bindUploadAvatar(
+                          widget.workId,
+                          widget.character.characterId,
+                          image.url,
+                        ),
+                  ),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.rSmall),
+              border: Border.all(
+                color: selected ? AppColors.primary : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.network(
+                  AppConfig.resolveAssetUrl(image.url),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: AppColors.primaryTint,
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.broken_image_outlined,
+                      size: 24,
+                      color: AppColors.text3,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    color: Colors.black.withOpacity(0.42),
+                    child: Text(
+                      image.label,
+                      style: const TextStyle(fontSize: 12, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 人物头像与作品资料人物按姓名对齐；台账手工补的人物可能带后缀，退化为包含匹配。
+  BlueprintCharacter? _matchBlueprintCharacter(StoryBlueprint? blueprint) {
+    if (blueprint == null) return null;
+    final name = widget.character.name.trim();
+    if (name.isEmpty) return null;
+    for (final character in blueprint.characters) {
+      if (character.name.trim() == name) return character;
+    }
+    for (final character in blueprint.characters) {
+      final other = character.name.trim();
+      if (other.isNotEmpty && (other.contains(name) || name.contains(other))) {
+        return character;
+      }
+    }
+    return null;
+  }
 }
 
-/// 预置 / 上传 两个 Tab。
+/// 预置 / 上传 / AI 生成 三个 Tab。
 class _TabBar extends StatelessWidget {
   const _TabBar({required this.index, required this.onChanged});
 
@@ -967,6 +1118,8 @@ class _TabBar extends StatelessWidget {
           _tab('预置头像', 0),
           const SizedBox(width: 20),
           _tab('我的上传', 1),
+          const SizedBox(width: 20),
+          _tab('AI 生成', 2),
         ],
       ),
     );

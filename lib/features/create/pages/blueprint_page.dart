@@ -546,6 +546,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                   index: index,
                   gender: blueprint.characters[index].gender,
                   size: 40,
+                  imageUrl: blueprint.characters[index].displayImageUrl,
                 ),
                 title: Text(blueprint.characters[index].name),
                 subtitle: Text(
@@ -746,6 +747,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                       gender: characters[index].gender,
                       index: index,
                       role: characters[index].role,
+                      imageUrl: characters[index].displayImageUrl,
                     ),
                 ],
                 edges: [

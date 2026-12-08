@@ -105,6 +105,42 @@ List<BookCharacter> _characters(dynamic value) {
       .toList();
 }
 
+/// 作品授权定价档位。
+///
+/// 作者在作品设置里自定义名称与价格，后端按 sort 排序下发；
+/// 内置三档 key 固定为 non_exclusive / exclusive / adaptation，其余以 c 开头。
+class LicensePrice {
+  const LicensePrice({
+    required this.licenseKey,
+    required this.licenseName,
+    required this.price,
+    this.sort = 0,
+  });
+
+  final String licenseKey;
+  final String licenseName;
+  final double price;
+  final int sort;
+
+  factory LicensePrice.fromJson(Map<String, dynamic> json) => LicensePrice(
+        licenseKey: _text(json['licenseKey']),
+        licenseName: _text(json['licenseName']),
+        price: _decimal(json['price']),
+        sort: _int(json['sort']),
+      );
+}
+
+/// 授权档位数组解析：按 sort 升序。
+List<LicensePrice> _licensePrices(dynamic value) {
+  if (value is! List) return const <LicensePrice>[];
+  final list = value
+      .whereType<Map>()
+      .map((e) => LicensePrice.fromJson(Map<String, dynamic>.from(e)))
+      .toList()
+    ..sort((a, b) => a.sort.compareTo(b.sort));
+  return list;
+}
+
 /// 书城作品（列表与详情共用）。
 class BookItem {
   const BookItem({
@@ -125,6 +161,7 @@ class BookItem {
     this.priceNonExclusive,
     this.priceExclusive,
     this.priceAdaptation,
+    this.licensePrices = const <LicensePrice>[],
     this.tradeEnabled = false,
     this.wordCount = 0,
     this.episodeCount = 0,
@@ -178,6 +215,9 @@ class BookItem {
   final double? priceNonExclusive;
   final double? priceExclusive;
   final double? priceAdaptation;
+
+  /// 作者自定义授权档位（仅详情下发，列表为空）。
+  final List<LicensePrice> licensePrices;
   final bool tradeEnabled;
   final int wordCount;
   final int episodeCount;
@@ -216,32 +256,56 @@ class BookItem {
   /// 价格展示文案：免费作品不展示金额。
   String get priceLabel => isFree ? '免费' : '¥${price.toStringAsFixed(2)}';
 
-  /// 三档授权价格是否齐全。
-  bool get hasTierPricing =>
-      priceNonExclusive != null && priceExclusive != null && priceAdaptation != null;
+  /// 可购买的授权档位：优先作者自定义档位，旧数据回落三档内置价格。
+  List<LicensePrice> get effectiveLicensePrices {
+    if (licensePrices.isNotEmpty) return licensePrices;
+    final tiers = <LicensePrice>[];
+    if (priceNonExclusive != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'non_exclusive', licenseName: '非独家授权', price: priceNonExclusive!, sort: 1));
+    }
+    if (priceExclusive != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'exclusive', licenseName: '独家授权', price: priceExclusive!, sort: 2));
+    }
+    if (priceAdaptation != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'adaptation', licenseName: '改编授权', price: priceAdaptation!, sort: 3));
+    }
+    return tiers;
+  }
 
-  /// 三档中的最低价；未配置三档时为 null。
+  /// 是否配置了多个授权档位（详情页展示「起」价）。
+  bool get hasTierPricing => effectiveLicensePrices.length > 1;
+
+  /// 全部授权档位中的最低价；未配置时为 null。
   double? get minTierPrice {
-    if (!hasTierPricing) return null;
-    return [priceNonExclusive!, priceExclusive!, priceAdaptation!]
-        .reduce((a, b) => a < b ? a : b);
+    final tiers = effectiveLicensePrices;
+    if (tiers.isEmpty) return null;
+    return tiers.map((t) => t.price).reduce((a, b) => a < b ? a : b);
   }
 
   /// 指定授权方式的底价（询盘页按类型展示）。
-  double? priceForLicenseType(String? licenseType) => switch (licenseType) {
-        'non_exclusive' => priceNonExclusive,
-        'exclusive' => priceExclusive,
-        'adaptation' => priceAdaptation,
-        _ => null,
-      };
+  double? priceForLicenseType(String? licenseType) {
+    for (final tier in effectiveLicensePrices) {
+      if (tier.licenseKey == licenseType) return tier.price;
+    }
+    return switch (licenseType) {
+      'non_exclusive' => priceNonExclusive,
+      'exclusive' => priceExclusive,
+      'adaptation' => priceAdaptation,
+      _ => null,
+    };
+  }
 
   /// 金额文案：整数不带小数，其余保留两位。
   static String formatYuan(double value) =>
       value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
 
-  /// 详情页价格文案：三档齐全时展示最低价「¥400 起」，否则沿用单价格式。
+  /// 详情页价格文案：多个授权档位时展示最低价「¥400 起」，否则沿用单价格式。
   String get detailPriceLabel {
     if (isFree) return '免费';
+    if (!hasTierPricing) return priceLabel;
     final min = minTierPrice;
     if (min == null) return priceLabel;
     return '¥${formatYuan(min)} 起';
@@ -273,6 +337,7 @@ class BookItem {
         priceNonExclusive: _decimalOrNull(json['priceNonExclusive']),
         priceExclusive: _decimalOrNull(json['priceExclusive']),
         priceAdaptation: _decimalOrNull(json['priceAdaptation']),
+        licensePrices: _licensePrices(json['licensePrices']),
         tradeEnabled: _flag(json['tradeEnabled']),
         wordCount: _int(json['wordCount']),
         episodeCount: _int(json['episodeCount']),

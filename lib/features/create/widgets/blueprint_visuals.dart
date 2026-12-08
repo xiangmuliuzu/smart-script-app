@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// v3 作品资料的视觉区块（自绘，不引入图片资源、不虚构 AI 生图接口）。
@@ -53,6 +54,7 @@ class CharacterPortrait extends StatelessWidget {
     this.height = 128,
     this.radius = 10,
     this.flag,
+    this.imageUrl = '',
   });
 
   final String name;
@@ -67,9 +69,18 @@ class CharacterPortrait extends StatelessWidget {
   /// 左下角角标（如「已生成」）。
   final String? flag;
 
+  /// 已生成的立绘地址；有值时替代矢量占位图。
+  final String imageUrl;
+
   @override
   Widget build(BuildContext context) {
     final bg = characterBackground(index);
+    final placeholder = CustomPaint(
+      painter: _PortraitPainter(
+        background: bg,
+        longHair: _isFemale(gender),
+      ),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
@@ -78,12 +89,14 @@ class CharacterPortrait extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CustomPaint(
-              painter: _PortraitPainter(
-                background: bg,
-                longHair: _isFemale(gender),
+            if (imageUrl.isEmpty)
+              placeholder
+            else
+              Image.network(
+                AppConfig.resolveAssetUrl(imageUrl),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => placeholder,
               ),
-            ),
             if (flag != null && flag!.isNotEmpty)
               Positioned(
                 left: 6,
@@ -115,6 +128,7 @@ class CharacterAvatarChip extends StatelessWidget {
     required this.index,
     this.gender = '',
     this.size = 46,
+    this.imageUrl = '',
   });
 
   final String name;
@@ -122,9 +136,19 @@ class CharacterAvatarChip extends StatelessWidget {
   final String gender;
   final double size;
 
+  /// 已生成的立绘地址；有值时替代矢量占位图。
+  final String imageUrl;
+
   @override
   Widget build(BuildContext context) {
     final bg = characterBackground(index);
+    final placeholder = CustomPaint(
+      painter: _PortraitPainter(
+        background: bg,
+        longHair: _isFemale(gender),
+        portraitOnly: true,
+      ),
+    );
     return Container(
       width: size,
       height: size,
@@ -141,13 +165,13 @@ class CharacterAvatarChip extends StatelessWidget {
         ],
       ),
       child: ClipOval(
-        child: CustomPaint(
-          painter: _PortraitPainter(
-            background: bg,
-            longHair: _isFemale(gender),
-            portraitOnly: true,
-          ),
-        ),
+        child: imageUrl.isEmpty
+            ? placeholder
+            : Image.network(
+                AppConfig.resolveAssetUrl(imageUrl),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => placeholder,
+              ),
       ),
     );
   }
@@ -582,6 +606,7 @@ class RelationBoard extends StatelessWidget {
                 index: node.character.index,
                 gender: node.character.gender,
                 size: 46,
+                imageUrl: node.character.imageUrl,
               ),
               const SizedBox(height: 4),
               Container(
@@ -682,6 +707,7 @@ class RelationCharacter {
     this.gender = '',
     this.index = 0,
     this.role = '',
+    this.imageUrl = '',
   });
 
   final String key;
@@ -689,6 +715,7 @@ class RelationCharacter {
   final String gender;
   final int index;
   final String role;
+  final String imageUrl;
 }
 
 /// 关系边。

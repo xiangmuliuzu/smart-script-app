@@ -83,6 +83,8 @@ class ApiEndpoints {
   static String contentWorkPreview(int workId) => '/content/works/$workId/preview';
   /// 版权合作联系方式（{workId, hasContact, displayScope}；游客可读，不下发明文）
   static String contentWorkContact(int workId) => '/content/works/$workId/contact';
+  /// 作品对外公开的视频（审核通过/已发布，游客可读）
+  static String contentWorkVideos(int workId) => '/content/works/$workId/videos';
   /// 章节正文（超出试读范围时后端按 403 拒绝，data 不含 content）
   static String contentChapter(int chapterId) => '/content/chapters/$chapterId';
   /// 作品榜单（可传 type=view/favorite/sale/rating 与 limit）
@@ -265,6 +267,37 @@ class ApiEndpoints {
       '/trade/promotion/$applyId/pay';
   static String tradePromotionConfirm(int applyId) =>
       '/trade/promotion/$applyId/confirm';
+
+  // ===== App 视频模块（按分镜生成 / 本地上传，同一作品归入一个合集）=====
+  /// 我的视频列表（不分页；query: keyword / status）
+  static const String contentVideos = '/content/videos';
+  /// 视频概览统计
+  static const String contentVideoStats = '/content/videos/stats';
+  /// 可选视频生成模型
+  static const String contentVideoModels = '/content/videos/models';
+  /// 上传本地视频（multipart: file + AppWorkVideoUploadDto 字段）
+  static const String contentVideoUpload = '/content/videos/upload';
+  /// 按分镜创建生成任务（body: storyboardId/model/prompt/...）
+  static String contentVideoById(int videoId) => '/content/videos/$videoId';
+  /// 作品的生成记录
+  static String contentVideoRecords(int workId) =>
+      '/content/videos/records?workId=$workId';
+  /// 重新按来源分镜生成
+  static String contentVideoSync(int videoId) => '/content/videos/$videoId/sync';
+  /// 提交审核 / 发布 / 下架
+  static String contentVideoSubmitReview(int videoId) =>
+      '/content/videos/$videoId/submit-review';
+  static String contentVideoPublish(int videoId) =>
+      '/content/videos/$videoId/publish';
+  static String contentVideoOffline(int videoId) =>
+      '/content/videos/$videoId/offline';
+  /// 视频审核记录
+  static String contentVideoReviewRecords(int videoId) =>
+      '/content/videos/$videoId/review-records';
+  /// 视频合集列表 / 合集详情（按作品归集）
+  static const String contentVideoCollections = '/content/video-collections';
+  static String contentVideoCollection(int workId) =>
+      '/content/video-collections/$workId';
 
   /// 版权登记费沙箱支付（返回 qrCode）/ 查询支付结果
   static String tradeCopyrightPay(int payOrderId) =>

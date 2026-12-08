@@ -297,6 +297,10 @@ class BlueprintCharacter {
 
   bool get hasThreeViews => threeViewUrls.values.any((url) => url.isNotEmpty);
 
+  /// 列表展示用图片：优先头像裁切图，其次三视图正面。
+  String get displayImageUrl =>
+      portraitUrl.isNotEmpty ? portraitUrl : (threeViewUrls['front'] ?? '');
+
   /// 身份摘要（人物卡副标题）：优先身份，其次年龄/性别。
   String get subtitle {
     final identity = [role, [age, gender].where((v) => v.isNotEmpty).join(' ')]

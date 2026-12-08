@@ -14,6 +14,9 @@ import '../../../shared/widgets/common_views.dart';
 import '../../trade/data/trade_models.dart';
 import '../../trade/data/trade_providers.dart';
 import '../../user_center/data/user_center_providers.dart';
+import '../../video/data/video_models.dart';
+import '../../video/data/video_providers.dart';
+import '../../video/widgets/video_widgets.dart';
 import '../data/bookstore_models.dart';
 import '../data/content_providers.dart';
 import '../widgets/bookstore_widgets.dart';
@@ -54,7 +57,11 @@ class WorkDetailPage extends ConsumerWidget {
                 _CharacterSection(characters: work.characters),
               _ChapterEntry(work: work),
               _StoryboardEntry(workId: work.workId, title: work.title),
-              const _VideoPlaceholder(),
+              _VideoSection(
+                workId: work.workId,
+                title: work.title,
+                authorId: work.authorId,
+              ),
               _InfoBlock(work: work),
             ],
           ),
@@ -557,46 +564,233 @@ class _StoryboardEntry extends ConsumerWidget {
   }
 }
 
-/// 作品视频占位：成片视频模块接入后在此展示该作品的相关视频。
-class _VideoPlaceholder extends StatelessWidget {
-  const _VideoPlaceholder();
+/// 作品视频：作者本人可进入视频合集（生成 / 上传 / 审核发布）。
+/// 视频接口仅作者可访问，非作者不发起请求，避免无谓的 403。
+class _VideoSection extends ConsumerWidget {
+  const _VideoSection({
+    required this.workId,
+    required this.title,
+    required this.authorId,
+  });
+
+  final int workId;
+  final String title;
+  final int authorId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final currentUserId =
+        ref.watch(authControllerProvider).user?.userId ?? 0;
+    final isOwner = currentUserId > 0 && currentUserId == authorId;
+
+    if (!isOwner) {
+      final videosAsync = ref.watch(workPublishedVideosProvider(workId));
+      final videos = videosAsync.valueOrNull ?? const <VideoCollectionVideo>[];
+      final loading = videosAsync.isLoading && videos.isEmpty;
+      final failed = videosAsync.hasError && videos.isEmpty;
+      return Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(AppRadius.r),
+          boxShadow: AppColors.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.smart_display_outlined,
+                  size: 18,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  '作品视频',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    loading
+                        ? '正在加载…'
+                        : failed
+                            ? '视频暂时无法加载'
+                            : videos.isEmpty
+                                ? '作者暂未公开视频'
+                                : '共 ${videos.length} 个公开视频',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                  ),
+                ),
+              ],
+            ),
+            for (final video in videos)
+              InkWell(
+                onTap: () => _playPublishedVideo(context, video),
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Row(
+                    children: [
+                      VideoCover(
+                        url: video.coverUrl,
+                        width: 96,
+                        height: 56,
+                        radius: 8,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              video.title.isEmpty ? '未命名视频' : video.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.text1,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatVideoDuration(video.durationSeconds),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.text3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.play_circle_outline,
+                        size: 22,
+                        color: AppColors.text3,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    }
+
+    final detail =
+        ref.watch(videoCollectionDetailProvider(workId)).valueOrNull;
+    final videoCount = detail?.stats.videoCount ?? 0;
+    final publishedCount = detail?.stats.publishedCount ?? 0;
+    final subtitle = videoCount == 0
+        ? '暂无视频，去生成或上传'
+        : '$videoCount 个视频 · 已发布 $publishedCount';
+
     return Container(
       margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.r),
         boxShadow: AppColors.cardShadow,
       ),
-      child: const Row(
-        children: [
-          Icon(
-            Icons.smart_display_outlined,
-            size: 18,
-            color: AppColors.primary,
+      child: InkWell(
+        onTap: () =>
+            context.push(RoutePath.videoCollectionUrl(workId, title: title)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.smart_display_outlined,
+                size: 18,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                '作品视频',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.text3,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: AppColors.text3,
+              ),
+            ],
           ),
-          SizedBox(width: 8),
-          Text(
-            '作品视频',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: AppColors.text1,
-            ),
+        ),
+      ),
+    );
+  }
+
+  void _playPublishedVideo(BuildContext context, VideoCollectionVideo video) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.card,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                video.title.isEmpty ? '未命名视频' : video.title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: InlineVideoPlayer(url: video.videoUrl),
+              ),
+              if (video.summary.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  video.summary,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.6,
+                    color: AppColors.text2,
+                  ),
+                ),
+              ],
+            ],
           ),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '暂无视频，敬请期待',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: AppColors.text3),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -842,11 +1036,22 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
   String _licenseType = LicenseType.nonExclusive;
   bool _submitting = false;
 
-  static const List<(String, String)> _types = [
-    (LicenseType.nonExclusive, '非独家授权'),
-    (LicenseType.exclusive, '独家授权'),
-    (LicenseType.adaptation, '改编授权'),
+  /// 作者配置的授权档位（名称/key/价格）；未配置时回退内置三档。
+  List<LicensePrice> _types = const <LicensePrice>[];
+
+  static const List<LicensePrice> _defaultTypes = [
+    LicensePrice(licenseKey: LicenseType.nonExclusive, licenseName: '非独家授权', price: 0, sort: 1),
+    LicensePrice(licenseKey: LicenseType.exclusive, licenseName: '独家授权', price: 0, sort: 2),
+    LicensePrice(licenseKey: LicenseType.adaptation, licenseName: '改编授权', price: 0, sort: 3),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final configured = widget.work.effectiveLicensePrices;
+    _types = configured.isEmpty ? _defaultTypes : configured;
+    _licenseType = _types.first.licenseKey;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -873,16 +1078,16 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
             style: const TextStyle(fontSize: 12, color: AppColors.text3),
           ),
           const SizedBox(height: 8),
-          ..._types.map((item) => RadioListTile<String>(
-                title: Text(item.$2),
-                value: item.$1,
+          ..._types.map((tier) => RadioListTile<String>(
+                title: Text(tier.licenseName),
+                value: tier.licenseKey,
                 groupValue: _licenseType,
                 onChanged: _submitting
                     ? null
                     : (v) => setState(() => _licenseType = v ?? _licenseType),
                 contentPadding: EdgeInsets.zero,
                 activeColor: AppColors.primary,
-                secondary: priceLabelFor(item.$1),
+                secondary: priceLabelFor(tier.licenseKey),
               )),
           const SizedBox(height: 8),
           SizedBox(

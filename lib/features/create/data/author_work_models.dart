@@ -37,6 +37,17 @@ double? _doubleOrNull(dynamic value) {
   return null;
 }
 
+/// 授权档位数组解析：按 sort 升序，非数组按空集合处理。
+List<LicensePrice> _licensePrices(dynamic value) {
+  if (value is! List) return const <LicensePrice>[];
+  final list = value
+      .whereType<Map>()
+      .map((e) => LicensePrice.fromJson(Map<String, dynamic>.from(e)))
+      .toList()
+    ..sort((a, b) => a.sort.compareTo(b.sort));
+  return list;
+}
+
 /// 作品状态中文标签（A 套口径）。
 ///
 /// 未知取值原样返回，避免后端新增枚举时前端丢信息。
@@ -88,6 +99,7 @@ class AuthorWorkItem {
     this.priceNonExclusive,
     this.priceExclusive,
     this.priceAdaptation,
+    this.licensePrices = const <LicensePrice>[],
     this.status = 'draft',
     this.shelfStatus = '',
     this.copyrightRegistrationStatus,
@@ -112,6 +124,28 @@ class AuthorWorkItem {
   final double? priceNonExclusive;
   final double? priceExclusive;
   final double? priceAdaptation;
+
+  /// 作者自定义授权档位（作品设置回填与保存）。
+  final List<LicensePrice> licensePrices;
+
+  /// 可编辑的授权档位：优先自定义档位，旧数据回落三档内置价格。
+  List<LicensePrice> get effectiveLicensePrices {
+    if (licensePrices.isNotEmpty) return licensePrices;
+    final tiers = <LicensePrice>[];
+    if (priceNonExclusive != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'non_exclusive', licenseName: '非独家授权', price: priceNonExclusive!, sort: 1));
+    }
+    if (priceExclusive != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'exclusive', licenseName: '独家授权', price: priceExclusive!, sort: 2));
+    }
+    if (priceAdaptation != null) {
+      tiers.add(LicensePrice(
+          licenseKey: 'adaptation', licenseName: '改编授权', price: priceAdaptation!, sort: 3));
+    }
+    return tiers;
+  }
 
   /// 是否已配置三档授权价（三档齐全才视为三档定价作品）。
   bool get hasTierPricing =>
@@ -154,6 +188,7 @@ class AuthorWorkItem {
         priceNonExclusive: _doubleOrNull(json['priceNonExclusive']),
         priceExclusive: _doubleOrNull(json['priceExclusive']),
         priceAdaptation: _doubleOrNull(json['priceAdaptation']),
+        licensePrices: _licensePrices(json['licensePrices']),
         status: _text(json['status']).isEmpty ? 'draft' : _text(json['status']),
         shelfStatus: _text(json['shelfStatus']),
         copyrightRegistrationStatus: _textOrNull(json['copyrightRegistrationStatus']),

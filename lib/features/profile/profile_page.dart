@@ -1257,6 +1257,14 @@ class _QuickToolRow extends StatelessWidget {
           bgColor: const Color(0xFFFCF3E6),
           route: RoutePath.orderList,
         ),
+      if (isCreator)
+        item(
+          icon: Icons.smart_display_outlined,
+          label: '我的视频',
+          iconColor: AppColors.primary,
+          bgColor: AppColors.primaryTint,
+          route: RoutePath.videoCenter,
+        ),
       item(
         icon: Icons.rocket_launch_outlined,
         label: '作品推广',

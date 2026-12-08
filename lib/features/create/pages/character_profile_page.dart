@@ -193,6 +193,7 @@ class _CharacterProfilePageState extends ConsumerState<CharacterProfilePage> {
                     index: index,
                     gender: blueprint.characters[index].gender,
                     size: 40,
+                    imageUrl: blueprint.characters[index].displayImageUrl,
                   ),
                   title: Text(blueprint.characters[index].name),
                   subtitle: Text(
