@@ -868,12 +868,9 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
     final currentUserId = ref.watch(
       authControllerProvider.select((state) => state.user?.userId),
     );
-    // 直购入口：三档标价齐全、可交易、非免费、非自己的作品才展示；
-    // 游客 authorId 未知，照常展示，点击时由登录守卫拦截。
-    final canBuyNow = work != null &&
-        work.hasTierPricing &&
-        !work.isFree &&
-        work.tradeEnabled &&
+    // 交易入口统一口径：书城能看到、且不是自己的作品，就能询盘也能直购。
+    // 交易开关与档位配置不再作为门槛；游客 authorId 未知，照常展示，点击时由登录守卫拦截。
+    final canTrade = work != null &&
         (currentUserId == null || currentUserId != work.authorId);
 
     return Container(
@@ -901,19 +898,18 @@ class _TradeBottomBarState extends ConsumerState<_TradeBottomBar> {
               onTap: _onTrialReadTap,
             ),
           ),
-          const SizedBox(width: 12),
-          // 发起询盘：次要按钮（浅底描边）；书城作品均可直接询盘，不再置灰
-          Expanded(
-            flex: 2,
-            child: _TradeButton(
-              icon: Icons.send_outlined,
-              label: '发起询盘',
-              enabled: true,
-              onTap: () => _onInquiryTap(work),
+          // 询盘与直购同源开放：自己的作品两个都不展示（服务端也会拒询盘）
+          if (canTrade) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: _TradeButton(
+                icon: Icons.send_outlined,
+                label: '发起询盘',
+                enabled: true,
+                onTap: () => _onInquiryTap(work),
+              ),
             ),
-          ),
-          // 立即购买：按作者配置的三档标价直接成单，仅标价作品展示
-          if (canBuyNow) ...[
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
@@ -1100,7 +1096,11 @@ class _BuyNowSheetState extends ConsumerState<_BuyNowSheet> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : Text('立即购买 ¥${BookItem.formatYuan(price ?? work.price)}'),
+                  : Text(
+                      (price ?? work.price) > 0
+                          ? '立即购买 ¥${BookItem.formatYuan(price ?? work.price)}'
+                          : '立即购买',
+                    ),
             ),
           ),
         ],
