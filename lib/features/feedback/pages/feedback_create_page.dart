@@ -76,15 +76,28 @@ class _FeedbackCreatePageState extends ConsumerState<FeedbackCreatePage> {
         title: '意见反馈',
         actions: null,
         body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
           Container(
-            color: AppColors.card,
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: AppColors.divider.withOpacity(0.55), width: 0.5),
+              boxShadow: AppColors.cardShadow,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('反馈类型', style: TextStyle(color: AppColors.text2)),
+                const Text(
+                  '反馈类型',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -101,56 +114,97 @@ class _FeedbackCreatePageState extends ConsumerState<FeedbackCreatePage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Container(
-            color: AppColors.card,
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: AppColors.divider.withOpacity(0.55), width: 0.5),
+              boxShadow: AppColors.cardShadow,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('反馈内容', style: TextStyle(color: AppColors.text2)),
+                const Text(
+                  '反馈内容',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _contentCtrl,
                   maxLines: 6,
                   maxLength: _maxLength,
-                  // 与 _minLength/_maxLength 常量同值，写成字面量以保持 const
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: '请描述遇到的问题或建议（5-2000 字）',
-                    border: InputBorder.none,
-                  ),                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            color: AppColors.card,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('附件引用（可选）', style: TextStyle(color: AppColors.text2)),
+                    filled: true,
+                    fillColor: AppColors.fill,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.primary),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  '附件引用（可选）',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _attachmentCtrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: '平台上传服务返回的引用',
-                    border: InputBorder.none,
+                    filled: true,
+                    fillColor: AppColors.fill,
+                    isDense: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.primary),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: ElevatedButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('提交'),
-            ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: _submitting ? null : _submit,
+            child: _submitting
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('提交'),
           ),
         ],
       ),

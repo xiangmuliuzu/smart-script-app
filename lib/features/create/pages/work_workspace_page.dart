@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/route_paths.dart';
+import '../../../core/services/native_image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
@@ -16,6 +17,7 @@ import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
 import '../data/blueprint_providers.dart';
 import '../data/chapter_meta_models.dart';
+import '../data/create_providers.dart';
 import '../data/work_gen_job_models.dart';
 import '../widgets/work_chapter_tab.dart';
 import '../widgets/work_publish_tab.dart';
@@ -55,6 +57,11 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
   bool _backfillingMeta = false;
   int _backfillDone = 0;
   int _backfillTotal = 0;
+  bool _coverBusy = false;
+  String _coverBusyLabel = '';
+
+  /// 封面体积上限（与后端 multipart 10MB 限制留出余量）。
+  static const int _coverMaxBytes = 5 * 1024 * 1024;
 
   @override
   void initState() {
@@ -279,6 +286,29 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
         title: Text(detailAsync.valueOrNull?.work.title.isNotEmpty == true
             ? detailAsync.value!.work.title
             : (widget.title?.isNotEmpty == true ? widget.title! : '作品工作台')),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              final title = detailAsync.valueOrNull?.work.title ??
+                  widget.title ??
+                  '';
+              context.push(RoutePath.workVersionsUrl(
+                widget.workId,
+                title: title,
+              ));
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.text1,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: const Icon(Icons.history_outlined, size: 18),
+            label: const Text(
+              '版本管理',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
       ),
       body: detailAsync.when(
         loading: () => const LoadingView(message: '加载中'),
@@ -291,6 +321,175 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
     );
   }
 
+  /// 点击顶部封面：弹出更换封面菜单（本地选图 / AI 生成封面），完成后直接保存生效。
+  Future<void> _openCoverActions(AuthorWorkDetail detail) async {
+    if (_coverBusy) return;
+    final work = detail.work;
+    if (!work.editable) {
+      showAppToast(context, '作品审核中，暂不可修改封面');
+      return;
+    }
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                '更换作品封面',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _CoverActionTile(
+                icon: Icons.photo_library_outlined,
+                title: '从相册选择封面',
+                subtitle: '支持本地图片，大小不超过 5MB',
+                onTap: () => Navigator.of(ctx).pop('pick'),
+              ),
+              const SizedBox(height: 10),
+              _CoverActionTile(
+                icon: Icons.auto_awesome,
+                title: 'AI 生成封面',
+                subtitle: '根据书名、简介与画风生成 · 消耗 50 积分',
+                onTap: () => Navigator.of(ctx).pop('ai'),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    backgroundColor: AppColors.fill,
+                    foregroundColor: AppColors.text2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('取消'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'pick') {
+      await _pickAndSaveCover(work);
+    } else if (action == 'ai') {
+      await _generateAndSaveCover(work);
+    }
+  }
+
+  Future<void> _pickAndSaveCover(AuthorWorkItem work) async {
+    if (_coverBusy) return;
+    setState(() {
+      _coverBusy = true;
+      _coverBusyLabel = '上传中';
+    });
+    try {
+      final picked = await NativeImagePicker.pickImage();
+      if (picked == null) return;
+      if (picked.sizeInBytes > _coverMaxBytes) {
+        if (mounted) showAppToast(context, '封面不能超过 5MB');
+        return;
+      }
+      final url = await ref.read(createRepositoryProvider).uploadCoverBytes(
+            bytes: picked.bytes,
+            filename: picked.filename,
+          );
+      await ref.read(authorWorkRepositoryProvider).updateWorkBase(
+            work.workId,
+            title: work.title,
+            cover: url,
+          );
+      ref.invalidate(authorWorkDetailProvider(work.workId));
+      ref.invalidate(authorWorkCatalogProvider(work.workId));
+      ref.invalidate(myWorksPageProvider);
+      if (mounted) showAppToast(context, '封面已更新');
+    } on NativeImageException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } catch (_) {
+      if (mounted) showAppToast(context, '封面上传失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _coverBusy = false;
+          _coverBusyLabel = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _generateAndSaveCover(AuthorWorkItem work) async {
+    if (_coverBusy) return;
+    setState(() {
+      _coverBusy = true;
+      _coverBusyLabel = '生成中';
+    });
+    try {
+      var artStyle = '';
+      try {
+        final blueprint = await ref
+            .read(blueprintRepositoryProvider)
+            .loadBlueprint(work.workId, work: work);
+        artStyle = blueprint.storyCore.narrativeStyle;
+      } catch (_) {
+        // 没有资料会话或读取失败不阻塞封面生成，只是少了叙事风格。
+      }
+      final url = await ref.read(blueprintImageServiceProvider).generateCover(
+            title: work.title,
+            summary: work.summary ?? '',
+            style: artStyle,
+          );
+      await ref.read(authorWorkRepositoryProvider).updateWorkBase(
+            work.workId,
+            title: work.title,
+            cover: url,
+          );
+      ref.invalidate(authorWorkDetailProvider(work.workId));
+      ref.invalidate(authorWorkCatalogProvider(work.workId));
+      ref.invalidate(myWorksPageProvider);
+      ref.invalidate(welfareAssetProvider);
+      ref.invalidate(pointsBalanceProvider);
+      if (mounted) showAppToast(context, 'AI 封面已生成并更新');
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } catch (_) {
+      if (mounted) showAppToast(context, '封面生成失败，请稍后重试');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _coverBusy = false;
+          _coverBusyLabel = '';
+        });
+      }
+    }
+  }
+
   Widget _buildBody(AuthorWorkDetail detail, ChapterMetaTable metas) {
     return Column(
       children: [
@@ -298,6 +497,9 @@ class _WorkWorkspacePageState extends ConsumerState<WorkWorkspacePage>
           work: detail.work,
           shelfStatus: detail.shelfStatus,
           chapterCount: detail.chapters.length,
+          coverBusy: _coverBusy,
+          coverBusyLabel: _coverBusyLabel,
+          onEditCover: () => _openCoverActions(detail),
           onOpenBlueprint: () => context.push(RoutePath.aiBlueprintUrl(
             workId: widget.workId,
             title: detail.work.title,
@@ -490,12 +692,15 @@ class _ChaptersPanel extends StatelessWidget {
   }
 }
 
-/// 顶部作品卡：封面 + 标题 + 状态徽标 + 字数 / 章节数 + 资料 / 设置入口。
+/// 顶部作品卡：封面（点击可更换/AI生成）+ 标题 + 状态徽标 + 字数 / 章节数 + 资料 / 设置入口。
 class _WorkHeader extends StatelessWidget {
   const _WorkHeader({
     required this.work,
     required this.shelfStatus,
     required this.chapterCount,
+    required this.coverBusy,
+    required this.coverBusyLabel,
+    required this.onEditCover,
     required this.onOpenBlueprint,
     required this.onOpenSettings,
   });
@@ -503,6 +708,9 @@ class _WorkHeader extends StatelessWidget {
   final AuthorWorkItem work;
   final String? shelfStatus;
   final int chapterCount;
+  final bool coverBusy;
+  final String coverBusyLabel;
+  final VoidCallback onEditCover;
   final VoidCallback onOpenBlueprint;
   final VoidCallback onOpenSettings;
 
@@ -520,7 +728,89 @@ class _WorkHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WorkCover(url: work.cover ?? '', title: work.title, width: 86, height: 120),
+          GestureDetector(
+            onTap: (work.editable && !coverBusy) ? onEditCover : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 86,
+                height: 120,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    WorkCover(
+                        url: work.cover ?? '',
+                        title: work.title,
+                        width: 86,
+                        height: 120),
+                    if (coverBusy)
+                      Container(
+                        color: const Color(0x99000000),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            ),
+                            if (coverBusyLabel.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                coverBusyLabel,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )
+                    else if (work.editable)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x00000000),
+                                Color(0xB3000000),
+                              ],
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.camera_alt_outlined,
+                                  size: 11, color: Colors.white),
+                              SizedBox(width: 3),
+                              Text(
+                                '更换封面',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -727,6 +1017,74 @@ class _StatusBadge extends StatelessWidget {
       child: Text(
         label,
         style: const TextStyle(fontSize: 11, color: Colors.white),
+      ),
+    );
+  }
+}
+
+/// 底部更换封面操作项卡片。
+class _CoverActionTile extends StatelessWidget {
+  const _CoverActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.fill,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 20, color: AppColors.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.text3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 18, color: AppColors.text3),
+            ],
+          ),
+        ),
       ),
     );
   }

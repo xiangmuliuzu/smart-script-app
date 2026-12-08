@@ -4,23 +4,19 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/router/route_paths.dart';
-import '../../../core/services/native_image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../bookstore/data/bookstore_models.dart';
 import '../../bookstore/data/content_providers.dart';
-import '../../bookstore/widgets/bookstore_widgets.dart';
 import '../data/author_work_models.dart';
 import '../data/author_work_providers.dart';
-import '../data/blueprint_providers.dart';
-import '../data/create_providers.dart';
 import 'work_delete_dialog.dart';
 
 /// 工作台 Tab2：作品设置。
 ///
-/// 标题 / 简介 / 封面 / 标签 / 授权定价走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
+/// 标题 / 简介 / 标签 / 授权定价走 A 套 `PUT /users/me/works/{workId}`（updateWorkBase），
 /// 其中标签为全量覆盖（主分类 1 + 主题 2 + 角色 2 + 情节 2，最多 7 个）；标签墙体系下作品不再设置分类。
 /// 确权作品可自定义授权档位（名称/价格/增删，最低价同步为 price）；未确权作品只能设单一 price。
-/// 封面从本地选图，先经 2.9.1 上传拿到 url，保存在「保存」时随基本信息提交。
+/// 封面修改已集成到工作台顶部封面，点击即可相册选图或 AI 生成并立即生效。
 /// 编辑闸门：仅审核中锁定，其余状态（含审核通过）均可保存；审核通过作品改动后需重新提交审核。
 class WorkSettingsTab extends ConsumerStatefulWidget {
   const WorkSettingsTab({super.key, required this.detail});
@@ -58,19 +54,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   late final Set<int> _tagIds;
   int? _pendingChannelId;
 
-  /// 封面上传中标志。
-  bool _uploading = false;
-
-  /// AI 封面生成中标志（与本地上传分开，按钮文案各自提示）。
-  bool _generating = false;
-
-  /// 暂存的封面 url（已上传但尚未随「保存」落库）。
-  String? _pendingCover;
-
   static const int _titleMax = 100;
-
-  /// 封面体积上限（与后端 multipart 10MB 限制留出余量）。
-  static const int _coverMaxBytes = 5 * 1024 * 1024;
 
   @override
   void initState() {
@@ -103,7 +87,6 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     _initialTiers = _tiersSignature();
     _singlePriceCtrl = TextEditingController(text: tierText(work.price));
     _initialSinglePrice = _singlePriceCtrl.text.trim();
-    _pendingCover = work.cover;
     _pendingChannelId = work.channelId;
     _tagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
   }
@@ -221,8 +204,6 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     }
 
     final workId = widget.detail.work.workId;
-    final work = widget.detail.work;
-    final coverChanged = _pendingCover != work.cover;
     final oldTagIds = widget.detail.tags.map((tag) => tag.tagId).toSet();
     final tagsChanged = _tagIds.length != oldTagIds.length ||
         !_tagIds.every(oldTagIds.contains);
@@ -234,7 +215,6 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
             workId,
             title: title,
             summary: _summaryCtrl.text.trim(),
-            cover: coverChanged ? _pendingCover : null,
             tagIds: tagsChanged ? _tagIds.toList() : null,
             channelId: _pendingChannelId,
             price: singlePrice,
@@ -256,7 +236,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   }
 
   Future<void> _deleteWork() async {
-    if (_saving || _uploading || _deleting) return;
+    if (_saving || _deleting) return;
     setState(() => _deleting = true);
     final work = widget.detail.work;
     final deleted = await showDialog<bool>(
@@ -310,74 +290,49 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     });
   }
 
-  /// 从本地选择封面并上传，成功后暂存 url（点「保存」才落库）。
-  Future<void> _pickCover() async {
-    if (_uploading) return;
-    setState(() => _uploading = true);
-    try {
-      final picked = await NativeImagePicker.pickImage();
-      if (picked == null) return;
-      if (picked.sizeInBytes > _coverMaxBytes) {
-        _toast('封面不能超过 5MB');
-        return;
-      }
-      final url = await ref.read(createRepositoryProvider).uploadCoverBytes(
-            bytes: picked.bytes,
-            filename: picked.filename,
-          );
-      if (!mounted) return;
-      setState(() => _pendingCover = url);
-      _toast('封面已上传，保存后生效');
-    } on NativeImageException catch (e) {
-      _toast(e.message);
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (_) {
-      _toast('封面上传失败，请稍后重试');
-    } finally {
-      if (mounted) setState(() => _uploading = false);
-    }
-  }
-
-  /// AI 生成封面：提示词取书名 / 简介与作品资料的叙事风格，
-  /// 后端 Ark 代理出图并已转存 /profile；同样暂存，点「保存」才落库。
-  Future<void> _generateCover() async {
-    if (_uploading || _generating) return;
-    setState(() => _generating = true);
-    try {
-      final work = widget.detail.work;
-      var artStyle = '';
-      try {
-        final blueprint = await ref
-            .read(blueprintRepositoryProvider)
-            .loadBlueprint(work.workId, work: work);
-        artStyle = blueprint.storyCore.narrativeStyle;
-      } catch (_) {
-        // 没有资料会话或读取失败不阻塞封面生成，只是少了叙事风格。
-      }
-      final url = await ref.read(blueprintImageServiceProvider).generateCover(
-            title: _titleCtrl.text,
-            summary: _summaryCtrl.text,
-            style: artStyle,
-          );
-      if (!mounted) return;
-      setState(() => _pendingCover = url);
-      _toast('封面已生成，保存后生效');
-    } on ApiException catch (e) {
-      _toast(e.message);
-    } catch (_) {
-      if (mounted) _toast('封面生成失败，请稍后重试');
-    } finally {
-      if (mounted) setState(() => _generating = false);
-    }
-  }
-
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// 清爽的浅灰圆角输入框样式（覆写全局 OutlineInputBorder，避免白卡套灰框双重边框）。
+  InputDecoration _softInputDecoration({
+    required String hintText,
+    String? prefixText,
+    EdgeInsetsGeometry contentPadding =
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide.none,
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: AppColors.primary, width: 1),
+    );
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(fontSize: 14, color: AppColors.placeholder),
+      prefixText: prefixText,
+      prefixStyle: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: AppColors.text1,
+      ),
+      filled: true,
+      fillColor: AppColors.fill,
+      isDense: true,
+      counterText: '',
+      contentPadding: contentPadding,
+      border: border,
+      enabledBorder: border,
+      disabledBorder: border,
+      focusedBorder: focusedBorder,
+    );
+  }
+
+  /// 目标读者分段切换按钮（放入圆角浅灰槽内，选中态墨黑实底 + 白字）。
   Widget _buildChannelBtn(
       String label, int channelId, bool editable, List<TagItem> allTags) {
     final isSelected = _pendingChannelId == channelId;
@@ -396,19 +351,19 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                 _pendingChannelId = channelId;
               })
           : null,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
         decoration: BoxDecoration(
-          color:
-              isSelected ? AppColors.primary.withOpacity(0.1) : AppColors.fill,
+          color: isSelected ? AppColors.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? AppColors.text1 : AppColors.text2,
+            fontSize: 13,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected ? Colors.white : AppColors.text2,
           ),
         ),
       ),
@@ -416,20 +371,20 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
   }
 
   Widget _tierRow(_TierDraft tier, bool editable) {
-    const labelStyle = TextStyle(fontSize: 14, color: AppColors.text2);
+    const labelStyle = TextStyle(fontSize: 13, color: AppColors.text2);
     return Container(
       margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
       decoration: BoxDecoration(
         color: AppColors.fill,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         children: [
           Row(
             children: [
               const SizedBox(
-                width: 64,
+                width: 66,
                 child: Text('名称', style: labelStyle),
               ),
               Expanded(
@@ -437,10 +392,18 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                   controller: tier.nameCtrl,
                   enabled: editable,
                   maxLength: 20,
+                  style: const TextStyle(fontSize: 14, color: AppColors.text1),
                   decoration: const InputDecoration(
                     hintText: '如：短剧改编授权',
+                    hintStyle:
+                        TextStyle(fontSize: 13.5, color: AppColors.placeholder),
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 6),
                     counterText: '',
                   ),
                 ),
@@ -448,17 +411,18 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
               if (editable)
                 IconButton(
                   onPressed: () => _removeTier(tier),
-                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                  icon: const Icon(Icons.remove_circle_outline, size: 19),
                   color: AppColors.text3,
                   tooltip: '删除该授权方式',
                   visualDensity: VisualDensity.compact,
                 ),
             ],
           ),
+          Divider(height: 1, color: AppColors.divider.withOpacity(0.6)),
           Row(
             children: [
               const SizedBox(
-                width: 64,
+                width: 66,
                 child: Text('价格（元）', style: labelStyle),
               ),
               Expanded(
@@ -467,10 +431,23 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                   enabled: editable,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(fontSize: 14, color: AppColors.text1),
                   decoration: const InputDecoration(
                     hintText: '请输入价格',
+                    hintStyle:
+                        TextStyle(fontSize: 13.5, color: AppColors.placeholder),
+                    prefixText: '¥ ',
+                    prefixStyle: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1),
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 6),
                   ),
                 ),
               ),
@@ -483,6 +460,34 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     );
   }
 
+  Widget _sectionCard({required Widget child, EdgeInsetsGeometry? padding}) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: child,
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.text3,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final work = widget.detail.work;
@@ -490,174 +495,159 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
     // 标签库全量启用标签（与分类页同一数据源 GET /content/tags）
     final tagsAsync = ref.watch(tagsProvider);
     final allTags = tagsAsync.valueOrNull ?? const <TagItem>[];
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + bottomInset),
       children: [
-        if (!editable)
+        if (!editable) ...[
           const _Notice(
             icon: Icons.lock_outline,
             text: '作品正在审核中，暂不可修改；请等待审核完成后再编辑。',
           ),
-        // 封面居中
-        Center(
-          child: Column(
-            children: [
-              GestureDetector(
-                onTap:
-                    (editable && !_uploading && !_saving) ? _pickCover : null,
-                child: Container(
-                  width: 120,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.divider, width: 0.5),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: _pendingCover != null && _pendingCover!.isNotEmpty
-                        ? WorkCover(
-                            url: _pendingCover!, width: 120, height: 160)
-                        : const _CoverPlaceholder(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton.icon(
-                    onPressed: (editable && !_uploading && !_generating && !_saving)
-                        ? _pickCover
-                        : null,
-                    icon: const Icon(Icons.image_outlined, size: 16),
-                    label: const Text('选择封面',
-                        style: TextStyle(fontSize: 12)),
-                  ),
-                  const SizedBox(width: 10),
-                  TextButton.icon(
-                    onPressed: (editable && !_uploading && !_generating && !_saving)
-                        ? _generateCover
-                        : null,
-                    icon: _generating
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.auto_awesome, size: 16),
-                    label: Text(_generating ? '生成中…' : 'AI 生成封面',
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-              const Text('AI 生成封面每张消耗 50 积分',
-                  style: TextStyle(fontSize: 10.5, color: AppColors.text3)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        // 作品名称卡片
-        Container(
+          const SizedBox(height: 12),
+        ],
+        _sectionLabel('基础信息'),
+        _sectionCard(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(12),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('作品名称',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              Row(
+                children: [
+                  const Text(
+                    '作品名称',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  const Spacer(),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _titleCtrl,
+                    builder: (_, value, __) => Text(
+                      '${value.text.length}/$_titleMax',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.text3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               TextField(
                 controller: _titleCtrl,
                 maxLength: _titleMax,
                 enabled: editable,
-                decoration: const InputDecoration(
-                  hintText: '请输入作品名称',
-                  border: InputBorder.none,
-                  counterText: '',
-                  isDense: true,
+                style: const TextStyle(fontSize: 14.5, color: AppColors.text1),
+                decoration: _softInputDecoration(hintText: '请输入作品名称'),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                '作品简介',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 作品简介卡片
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('作品简介',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               TextField(
                 controller: _summaryCtrl,
-                maxLines: 3,
+                minLines: 3,
+                maxLines: 5,
                 enabled: editable,
-                decoration: const InputDecoration(
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.55,
+                  color: AppColors.text1,
+                ),
+                decoration: _softInputDecoration(
                   hintText: '请输入作品简介',
-                  border: InputBorder.none,
-                  counterText: '',
-                  isDense: true,
+                  contentPadding: const EdgeInsets.all(12),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        // 设置项列表卡片
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(12),
-          ),
+        const SizedBox(height: 18),
+        _sectionLabel('属性与定价'),
+        _sectionCard(
           child: Column(
             children: [
               // 目标读者行
               Padding(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(
                   children: [
-                    const Text('目标读者', style: TextStyle(fontSize: 14)),
+                    const Text(
+                      '目标读者',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.text1,
+                      ),
+                    ),
                     const Spacer(),
-                    _buildChannelBtn('男频', 146, editable, allTags),
-                    const SizedBox(width: 12),
-                    _buildChannelBtn('女频', 147, editable, allTags),
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: AppColors.fill,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildChannelBtn('男频', 146, editable, allTags),
+                          const SizedBox(width: 2),
+                          _buildChannelBtn('女频', 147, editable, allTags),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Divider(height: 1, indent: 16),
+              Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: AppColors.divider.withOpacity(0.6)),
               // 阅读标签行
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    const Text('阅读标签', style: TextStyle(fontSize: 14)),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: tagsAsync.when(
-                        loading: () => const Text('加载中…',
-                            style: TextStyle(
-                                color: AppColors.text3, fontSize: 13)),
-                        error: (_, __) => const Text('标签加载失败',
-                            style: TextStyle(
-                                color: AppColors.text3, fontSize: 13)),
-                        data: (tags) {
-                          final selectedTags = tags
-                              .where((t) => _tagIds.contains(t.tagId))
-                              .toList();
-                          return GestureDetector(
-                            onTap: editable ? () => _openTagPicker(tags) : null,
-                            child: Row(
+              InkWell(
+                onTap: editable && allTags.isNotEmpty
+                    ? () => _openTagPicker(allTags)
+                    : null,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  child: Row(
+                    children: [
+                      const Text(
+                        '阅读标签',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.text1,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: tagsAsync.when(
+                          loading: () => const Text('加载中…',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                  color: AppColors.text3, fontSize: 13)),
+                          error: (_, __) => const Text('标签加载失败',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                  color: AppColors.text3, fontSize: 13)),
+                          data: (tags) {
+                            final selectedTags = tags
+                                .where((t) => _tagIds.contains(t.tagId))
+                                .toList();
+                            return Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 Flexible(
@@ -674,21 +664,26 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                                         color: selectedTags.isEmpty
                                             ? AppColors.text3
                                             : AppColors.text2,
-                                        fontSize: 13),
+                                        fontSize: 13.5),
                                   ),
                                 ),
+                                const SizedBox(width: 4),
                                 const Icon(Icons.chevron_right,
                                     size: 18, color: AppColors.text3),
                               ],
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              const Divider(height: 1, indent: 16),
+              Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: AppColors.divider.withOpacity(0.6)),
               // 角色头像入口：二级页内即选即存，不占用本页「保存」
               InkWell(
                 onTap: editable
@@ -702,7 +697,14 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                       horizontal: 16, vertical: 14),
                   child: Row(
                     children: [
-                      const Text('角色头像', style: TextStyle(fontSize: 14)),
+                      const Text(
+                        '角色头像',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.text1,
+                        ),
+                      ),
                       const Spacer(),
                       Builder(builder: (context) {
                         final list = ref
@@ -715,7 +717,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                         return Text(
                           list == null ? '去设置' : '已设置 $done/$total 个',
                           style: const TextStyle(
-                              fontSize: 13, color: AppColors.text3),
+                              fontSize: 13.5, color: AppColors.text2),
                         );
                       }),
                       const SizedBox(width: 4),
@@ -725,64 +727,72 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
                   ),
                 ),
               ),
-              const Divider(height: 1, indent: 16),
+              Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: AppColors.divider.withOpacity(0.6)),
               // 授权定价：确权作品可自定义授权方式与价格；未确权作品只有单一售价
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_registered ? '授权定价' : '作品定价',
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text(
+                      _registered ? '授权定价' : '作品定价',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       _registered
                           ? '可自行修改授权方式名称并添加档位；详情页展示最低价「¥xx 起」，询盘与直购按所选授权档计价。'
                           : '未完成版权登记的作品按单一价格售卖；完成确权后可设置多种授权方式与定价。',
-                      style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: AppColors.text3,
+                      ),
                     ),
                     if (_registered) ...[
                       for (final tier in _tiers) _tierRow(tier, editable),
-                      if (editable)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
+                      if (editable) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
                             onPressed: _addTier,
-                            icon: const Icon(Icons.add, size: 18),
+                            icon: const Icon(Icons.add, size: 17),
                             label: const Text('添加授权方式'),
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: const Size(0, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(40),
+                              foregroundColor: AppColors.text1,
+                              side: BorderSide(
+                                  color: AppColors.divider.withOpacity(0.9)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
                           ),
                         ),
+                      ],
                     ] else
                       Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Row(
-                          children: [
-                            const SizedBox(
-                              width: 72,
-                              child: Text('价格（元）',
-                                  style: TextStyle(fontSize: 14)),
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: _singlePriceCtrl,
-                                enabled: editable,
-                                keyboardType: const TextInputType.numberWithOptions(
-                                    decimal: true),
-                                decoration: const InputDecoration(
-                                  hintText: '留空表示议价',
-                                  border: InputBorder.none,
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                          ],
+                        padding: const EdgeInsets.only(top: 12),
+                        child: TextField(
+                          controller: _singlePriceCtrl,
+                          enabled: editable,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          style: const TextStyle(
+                              fontSize: 14.5, color: AppColors.text1),
+                          decoration: _softInputDecoration(
+                            hintText: '留空表示议价',
+                            prefixText: '¥ ',
+                          ),
                         ),
                       ),
                   ],
@@ -791,79 +801,62 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: ElevatedButton(
-            onPressed: (editable && !_saving && !_uploading && !_deleting)
-                ? _save
-                : null,
-            child: _saving
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('保存'),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: TextButton.icon(
-            onPressed:
-                (_saving || _uploading || _deleting) ? null : _deleteWork,
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('删除作品'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 标签选择触发行：显示已选标签名称，点击弹出多选弹窗。
-class _TagSelector extends StatelessWidget {
-  const _TagSelector({
-    required this.tags,
-    required this.selected,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final List<TagItem> tags;
-  final Set<int> selected;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final names = [
-      for (final tag in tags)
-        if (selected.contains(tag.tagId)) tag.tagName,
-    ];
-    final hasSelection = names.isNotEmpty;
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              hasSelection
-                  ? names.join('、')
-                  : (enabled ? '请选择标签（最多 $_kMaxWorkTags 个）' : '审核中不可修改'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                color: hasSelection ? AppColors.text1 : AppColors.text3,
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed:
+                    (editable && !_saving && !_deleting) ? _save : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('保存'),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.keyboard_arrow_down,
-              size: 20, color: AppColors.text3),
-        ],
-      ),
+            const SizedBox(width: 10),
+            Tooltip(
+              message: '删除作品',
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: (_saving || _deleting) ? null : _deleteWork,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: AppColors.card,
+                    foregroundColor: AppColors.danger,
+                    side: BorderSide(color: AppColors.danger.withOpacity(0.32)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Icon(Icons.delete_outline, size: 20),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1189,56 +1182,6 @@ class _Notice extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: const BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 64,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child:
-                  Text(label, style: const TextStyle(color: AppColors.text2)),
-            ),
-          ),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-}
-
-/// 封面缺省占位（无封面时显示）。
-class _CoverPlaceholder extends StatelessWidget {
-  const _CoverPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 64,
-      decoration: BoxDecoration(
-        color: AppColors.pageBackground,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: const Icon(Icons.image_outlined, size: 24, color: AppColors.text3),
     );
   }
 }

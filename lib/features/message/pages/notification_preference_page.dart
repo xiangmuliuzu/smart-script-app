@@ -75,14 +75,14 @@ class _NotificationPreferencePageState extends ConsumerState<NotificationPrefere
         item.type != null && (item.type != PreferenceType.transaction || !hasTradeCategories)).toList();
     if (visible.isEmpty) return const EmptyView(message: '暂无可配置的通知类型');
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         _buildChannel(NotificationChannel.inbox, visible),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text(
             '关闭后不再接收该类站内通知，已有消息保留。平台公告关闭期间暂不显示，重新开启后可再次查看。',
-            style: TextStyle(color: AppColors.text3, fontSize: 12),
+            style: TextStyle(color: AppColors.text3, fontSize: 12, height: 1.5),
           ),
         ),
       ],
@@ -96,28 +96,48 @@ class _NotificationPreferencePageState extends ConsumerState<NotificationPrefere
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: Text(
             channel.label,
-            style: const TextStyle(fontSize: 13, color: AppColors.text3),
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.text3,
+            ),
           ),
         ),
         Container(
-          color: AppColors.card,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: AppColors.divider.withOpacity(0.55), width: 0.5),
+            boxShadow: AppColors.cardShadow,
+          ),
           child: Column(
             children: [
-              for (final item in channelItems)
+              for (int i = 0; i < channelItems.length; i++) ...[
                 SwitchListTile(
-                  value: item.enabled,
-                  title: Text(item.typeLabel),
-                  subtitle: Text(_description(item.type!)),
+                  value: channelItems[i].enabled,
+                  title: Text(channelItems[i].typeLabel),
+                  subtitle: Text(_description(channelItems[i].type!)),
                   activeColor: AppColors.primary,
-                  onChanged: _saving ? null : (value) => _toggle(item, channel, value),
+                  onChanged: _saving
+                      ? null
+                      : (value) => _toggle(channelItems[i], channel, value),
                 ),
+                if (i < channelItems.length - 1)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: AppColors.divider.withOpacity(0.6),
+                  ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
       ],
     );
   }

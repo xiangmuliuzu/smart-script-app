@@ -139,15 +139,15 @@ class _RealNameBodyState extends ConsumerState<_RealNameBody> {
   Widget build(BuildContext context) {
     final status = _submittedStatus ?? widget.status;
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         _StatusCard(status: status),
         if (status.state.canSubmit) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           _buildForm(status),
         ] else ...[
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
             child: Text(
               status.state == RealNameState.pending
                   ? '申请审核中，暂不能重复提交。'
@@ -166,19 +166,27 @@ class _RealNameBodyState extends ConsumerState<_RealNameBody> {
       children: [
         if (status.state == RealNameState.rejected)
           Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.warning.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(8),
+              color: AppColors.warning.withOpacity(0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.warning.withOpacity(0.28)),
             ),
             child: Text(
               '上次驳回原因：${status.rejectReason ?? '未填写'}\n可修改后重新提交。',
-              style: const TextStyle(color: AppColors.warning, fontSize: 13),
+              style: const TextStyle(color: AppColors.warning, fontSize: 13, height: 1.5),
             ),
           ),
         Container(
-          color: AppColors.card,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: AppColors.divider.withOpacity(0.55), width: 0.5),
+            boxShadow: AppColors.cardShadow,
+          ),
           child: Column(
             children: [
               UserFieldRow(
@@ -187,13 +195,20 @@ class _RealNameBodyState extends ConsumerState<_RealNameBody> {
                   controller: _nameCtrl,
                   enabled: !_busy,
                   decoration: const InputDecoration(
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 4),
                     hintText: '与证件一致',
                   ),
                 ),
               ),
               UserFieldRow(
                 label: '身份证号',
+                showDivider: false,
                 child: TextField(
                   controller: _idCtrl,
                   maxLength: 18,
@@ -203,7 +218,13 @@ class _RealNameBodyState extends ConsumerState<_RealNameBody> {
                   ],
                   enabled: !_busy,
                   decoration: const InputDecoration(
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 4),
                     hintText: '18 位，末位可为 X',
                     counterText: '',
                   ),
@@ -214,36 +235,56 @@ class _RealNameBodyState extends ConsumerState<_RealNameBody> {
         ),
         for (final front in [true, false])
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(children: [
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _pick(front),
-                icon: const Icon(Icons.upload_file),
-                label: Text('${front ? '身份证正面（人像面）' : '身份证反面（国徽面）'}${(front ? _front : _back) == null ? ' · 选择图片' : ' · 已选择，点击更换'}'),
-              ),
-              if ((front ? _front : _back) != null)
-                Image.memory(Uint8List.fromList((front ? _front : _back)!.bytes), height: 140, fit: BoxFit.contain),
-            ]),
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _pick(front),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.card,
+                    side: BorderSide(color: AppColors.divider.withOpacity(0.9)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: Text('${front ? '身份证正面（人像面）' : '身份证反面（国徽面）'}${(front ? _front : _back) == null ? ' · 选择图片' : ' · 已选择，点击更换'}'),
+                ),
+                if ((front ? _front : _back) != null) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      Uint8List.fromList((front ? _front : _back)!.bytes),
+                      height: 140,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: ElevatedButton(
-            onPressed: _busy ? null : _submit,
-            child: _submitting
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(
-                    status.state == RealNameState.rejected ? '重新提交' : '提交认证'),
-          ),
+        const SizedBox(height: 18),
+        ElevatedButton(
+          onPressed: _busy ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  status.state == RealNameState.rejected ? '重新提交' : '提交认证'),
         ),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text(
             '请输入与身份证一致的真实姓名和 18 位身份证号，末位为 X 时可输入 X 或 x。',
-            style: TextStyle(color: AppColors.text3, fontSize: 12),
+            style: TextStyle(color: AppColors.text3, fontSize: 12, height: 1.5),
           ),
         ),
       ],
@@ -259,8 +300,14 @@ class _StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.card,
       padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

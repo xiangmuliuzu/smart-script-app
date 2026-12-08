@@ -38,62 +38,87 @@ class WorkVersionDetailPage extends ConsumerWidget {
     final changeLog = detail.changeLog;
     final hasChangeLog = changeLog != null && changeLog.isNotEmpty;
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         Container(
-          color: AppColors.card,
           padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: AppColors.divider.withOpacity(0.55), width: 0.5),
+            boxShadow: AppColors.cardShadow,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'V${detail.versionNo}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.text1,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                detail.createTime ?? '时间未知',
-                style: const TextStyle(fontSize: 12, color: AppColors.text3),
+              Row(
+                children: [
+                  Text(
+                    'V${detail.versionNo}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    detail.createTime ?? '时间未知',
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.text3),
+                  ),
+                ],
               ),
               const SizedBox(height: 10),
               Text(
                 hasChangeLog ? changeLog : '无变更说明',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 13.5,
+                  height: 1.5,
                   color: hasChangeLog ? AppColors.text2 : AppColors.text3,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Container(
-          color: AppColors.card,
           padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: AppColors.divider.withOpacity(0.55), width: 0.5),
+            boxShadow: AppColors.cardShadow,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('版本内容', style: TextStyle(color: AppColors.text2)),
-              const SizedBox(height: 8),
+              const Text(
+                '版本内容',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
+              ),
+              const SizedBox(height: 10),
               if (hasContent)
                 SelectableText(
                   content,
                   style: const TextStyle(
                     color: AppColors.text1,
                     fontSize: 14,
-                    height: 1.6,
+                    height: 1.65,
                   ),
                 )
               else
-                const Text('该版本无正文内容', style: TextStyle(color: AppColors.text3)),
+                const Text('该版本无正文内容',
+                    style: TextStyle(color: AppColors.text3, fontSize: 13)),
             ],
           ),
         ),
-        const SizedBox(height: 16),
       ],
     );
   }
