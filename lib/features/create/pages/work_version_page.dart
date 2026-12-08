@@ -41,45 +41,69 @@ class _WorkVersionPageState extends ConsumerState<WorkVersionPage> {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
         // 包一层可滚动容器：小屏 + 键盘弹起时多行 TextField 不再触发 RenderFlex overflow。
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '新建版本',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.text1),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.divider,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    '新建版本',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.text1),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _descCtrl,
+                    decoration: const InputDecoration(labelText: '变更说明（可留空）'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _contentCtrl,
+                    maxLines: 6,
+                    minLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: '版本内容（可留空）',
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('提交'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _descCtrl,
-                decoration: const InputDecoration(labelText: '变更说明（可留空）'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _contentCtrl,
-                maxLines: 6,
-                minLines: 3,
-                decoration: const InputDecoration(
-                  labelText: '版本内容（可留空）',
-                  alignLabelWithHint: true,
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(true),
-                  child: const Text('提交'),
-                ),
-              ),
-            ],
-          ),
+            ),
           ),
         ),
       ),
@@ -132,8 +156,10 @@ class _WorkVersionPageState extends ConsumerState<WorkVersionPage> {
             return const EmptyView(message: '暂无版本记录', icon: Icons.history_outlined);
           }
           return ListView.separated(
+            padding: EdgeInsets.fromLTRB(
+                16, 14, 16, 24 + MediaQuery.of(context).padding.bottom),
             itemCount: versions.length,
-            separatorBuilder: (_, __) => const Divider(height: 0.5, color: AppColors.divider),
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (context, index) => _VersionTile(
               item: versions[index],
               onTap: () => context.push(
@@ -158,64 +184,86 @@ class _VersionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
+    return Container(
+      decoration: BoxDecoration(
         color: AppColors.card,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'V${item.versionNo}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.text1,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            'V${item.versionNo}',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.text1,
+                            ),
+                          ),
+                          if (item.isCurrentVersion) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                '当前版本',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.text1,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                      if (item.isCurrentVersion) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryTint,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            '当前版本',
-                            style: TextStyle(fontSize: 11, color: AppColors.text1),
-                          ),
-                        ),
-                      ],
+                      const SizedBox(height: 6),
+                      Text(
+                        (item.changeLog == null || item.changeLog!.isEmpty)
+                            ? '无变更说明'
+                            : item.changeLog!,
+                        // 多行变更说明只占位 2 行，避免撑高卡片；全文走点行进版本详情查看。
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.text2, height: 1.45),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        item.createTime ?? '时间未知',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.text3),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    (item.changeLog == null || item.changeLog!.isEmpty)
-                        ? '无变更说明'
-                        : item.changeLog!,
-                    // 多行变更说明只占位 2 行，避免撑高卡片；全文走点行进版本详情查看。
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppColors.text2),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.createTime ?? '时间未知',
-                    style: const TextStyle(fontSize: 12, color: AppColors.text3),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right,
+                    size: 18, color: AppColors.text3),
+              ],
             ),
-            const Icon(Icons.chevron_right, color: AppColors.text3),
-          ],
+          ),
         ),
       ),
     );

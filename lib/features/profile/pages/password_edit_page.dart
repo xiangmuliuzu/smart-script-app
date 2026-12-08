@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/providers/auth_providers.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../user_center/widgets/user_center_scaffold.dart';
 
 /// 设置 / 修改登录密码（规格 §8.5）。
@@ -117,11 +118,17 @@ class _PasswordEditPageState extends ConsumerState<PasswordEditPage> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
           Container(
-            color: Colors.white,
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: AppColors.divider.withOpacity(0.55), width: 0.5),
+              boxShadow: AppColors.cardShadow,
+            ),
             child: Column(
               children: [
                 if (widget.hasPassword) ...[
@@ -131,7 +138,7 @@ class _PasswordEditPageState extends ConsumerState<PasswordEditPage> {
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: '当前密码'),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                 ],
                 TextField(
                   controller: _newCtrl,
@@ -139,7 +146,7 @@ class _PasswordEditPageState extends ConsumerState<PasswordEditPage> {
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: '新密码（8–64 位，含字母与数字）'),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 TextField(
                   controller: _confirmCtrl,
                   obscureText: true,
@@ -151,12 +158,12 @@ class _PasswordEditPageState extends ConsumerState<PasswordEditPage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
             child: Text(
               widget.hasPassword
                   ? '修改密码后，所有设备上的登录状态都会失效，需要用新密码重新登录。'
                   : '设置密码后可使用手机号或邮箱与密码登录。',
-              style: const TextStyle(color: Color(0xFF86909C), fontSize: 12),
+              style: const TextStyle(color: AppColors.text3, fontSize: 12, height: 1.5),
             ),
           ),
         ],

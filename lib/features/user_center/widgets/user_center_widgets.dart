@@ -75,7 +75,7 @@ class UserInfoLine extends StatelessWidget {
   }
 }
 
-/// 白底分组容器（每组之间留 12 间距，与「我的」页视觉一致）。
+/// 白底分组圆角卡片（带左右 16 边距、14px 圆角与轻阴影）。
 class UserCard extends StatelessWidget {
   const UserCard({super.key, required this.children, this.margin});
 
@@ -85,8 +85,15 @@ class UserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.card,
-      margin: margin,
+      margin: margin ?? const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.divider.withOpacity(0.55), width: 0.5),
+        boxShadow: AppColors.cardShadow,
+      ),
       child: Column(children: children),
     );
   }
@@ -188,15 +195,18 @@ class UserStepCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.r),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: active ? AppColors.primary : AppColors.divider,
+          color: active
+              ? AppColors.primary
+              : AppColors.divider.withOpacity(0.55),
           width: active ? 1 : 0.5,
         ),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

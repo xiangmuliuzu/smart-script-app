@@ -45,10 +45,17 @@ class AccountSecurityPage extends ConsumerWidget {
   Widget _buildBody(BuildContext context, WidgetRef ref, UserProfile profile) {
     final hasPassword = ref.watch(authControllerProvider).user?.hasPassword ?? false;
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       children: [
         Container(
-          color: AppColors.card,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: AppColors.divider.withOpacity(0.55), width: 0.5),
+            boxShadow: AppColors.cardShadow,
+          ),
           child: Column(
             children: [
               _Row(
@@ -64,16 +71,17 @@ class AccountSecurityPage extends ConsumerWidget {
               _Row(
                 label: hasPassword ? '登录密码' : '设置密码',
                 value: hasPassword ? '已设置' : '未设置',
+                showDivider: false,
                 onTap: () => _openPasswordPage(context, ref, hasPassword),
               ),
             ],
           ),
         ),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text(
             '绑定或更换手机号、邮箱后需重新登录；修改密码会使登录状态失效。',
-            style: TextStyle(color: AppColors.text3, fontSize: 12),
+            style: TextStyle(color: AppColors.text3, fontSize: 12, height: 1.5),
           ),
         ),
       ],
@@ -92,28 +100,49 @@ class AccountSecurityPage extends ConsumerWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, required this.onTap});
+  const _Row({
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.showDivider = true,
+  });
 
   final String label;
   final String value;
   final VoidCallback? onTap;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
-        ),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: const TextStyle(color: AppColors.text1))),
-            Text(value, style: const TextStyle(color: AppColors.text3, fontSize: 13)),
-            const SizedBox(width: 6),
-            if (onTap != null) const Icon(Icons.chevron_right, size: 18, color: AppColors.text3),
-          ],
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(
+            border: showDivider
+                ? Border(
+                    bottom: BorderSide(
+                        color: AppColors.divider.withOpacity(0.6), width: 0.5))
+                : null,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(label, style: const TextStyle(color: AppColors.text1, fontSize: 14.5))),
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(color: AppColors.text3, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: 6),
+              if (onTap != null) const Icon(Icons.chevron_right, size: 18, color: AppColors.text3),
+            ],
+          ),
         ),
       ),
     );
