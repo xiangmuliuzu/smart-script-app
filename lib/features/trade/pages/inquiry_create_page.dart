@@ -32,7 +32,7 @@ class InquiryCreatePage extends ConsumerStatefulWidget {
 
 class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
   final _formKey = GlobalKey<FormState>();
-  String? _licenseType = LicenseType.nonExclusive;
+  String? _licenseType;
   final _intendedUseController = TextEditingController();
   final _budgetController = TextEditingController();
   final _messageController = TextEditingController();
@@ -71,7 +71,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
     // 与后端校验一致；若实为无版权，后端会归一忽略误传值）
     final copyrighted =
         ref.watch(copyrightStatusProvider(widget.workId!)).valueOrNull ?? true;
-    // 作品详情：用于按授权类型展示作者设置的三档价格（未配置时隐藏价格）。
+    // 作品详情：用于按作者配置的授权档位展示名称与标价（未配置时回退内置三档）。
     final detail = ref.watch(workDetailProvider(widget.workId!)).valueOrNull;
 
     return SingleChildScrollView(
@@ -170,7 +170,9 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
   }
 
   Widget _buildWorkInfoCard(BookItem? detail) {
-    final priceText = _selectedPriceText(detail);
+    final tier = _selectedTier(detail);
+    final priceText =
+        tier != null && tier.price > 0 ? '¥${BookItem.formatYuan(tier.price)}' : null;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -231,7 +233,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _licenseLabel(_licenseType),
+                  tier?.licenseName ?? '',
                   style: const TextStyle(fontSize: 11, color: AppColors.text3),
                 ),
               ],
@@ -242,20 +244,38 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
     );
   }
 
-  /// 当前所选授权类型的价格文案；作品未配置三档价格时返回 null（不展示价格）。
-  String? _selectedPriceText(BookItem? detail) {
-    if (detail == null || !detail.hasTierPricing) return null;
-    final price = detail.priceForLicenseType(_licenseType);
-    if (price == null) return null;
-    return '¥${BookItem.formatYuan(price)}';
+  /// 作者配置的授权档位；详情未就绪或未配置时回退内置三档（无标价）。
+  List<LicensePrice> _tiers(BookItem? detail) {
+    final configured = detail?.effectiveLicensePrices ?? const <LicensePrice>[];
+    if (configured.isNotEmpty) return configured;
+    return const [
+      LicensePrice(
+          licenseKey: LicenseType.nonExclusive,
+          licenseName: '非独家授权',
+          price: 0,
+          sort: 1),
+      LicensePrice(
+          licenseKey: LicenseType.exclusive,
+          licenseName: '独家授权',
+          price: 0,
+          sort: 2),
+      LicensePrice(
+          licenseKey: LicenseType.adaptation,
+          licenseName: '改编授权',
+          price: 0,
+          sort: 3),
+    ];
   }
 
-  static String _licenseLabel(String? type) => switch (type) {
-        LicenseType.exclusive => '独家授权',
-        LicenseType.nonExclusive => '非独家授权',
-        LicenseType.adaptation => '改编授权',
-        _ => '',
-      };
+  /// 当前选中的档位：未选或所选已被作者删除时落到第一档。
+  LicensePrice? _selectedTier(BookItem? detail) {
+    final tiers = _tiers(detail);
+    if (tiers.isEmpty) return null;
+    for (final tier in tiers) {
+      if (tier.licenseKey == _licenseType) return tier;
+    }
+    return tiers.first;
+  }
 
   Widget _buildSectionTitle(String title) {
     return Text(
@@ -294,36 +314,27 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
   }
 
   Widget _buildLicenseTypeSelector(BookItem? detail) {
-    final types = [
-      (LicenseType.nonExclusive, '非独家授权'),
-      (LicenseType.exclusive, '独家授权'),
-      (LicenseType.adaptation, '改编授权'),
-    ];
+    final tiers = _tiers(detail);
+    final selected = _selectedTier(detail);
 
     return Column(
-      children: types.map((item) {
-        final value = item.$1;
-        final label = item.$2;
-        final price = detail?.hasTierPricing == true
-            ? detail?.priceForLicenseType(value)
-            : null;
+      children: tiers.map((tier) {
+        final priced = tier.price > 0;
         return RadioListTile<String>(
-          title: Text(label),
-          value: value,
-          groupValue: _licenseType,
+          title: Text(tier.licenseName),
+          value: tier.licenseKey,
+          groupValue: selected?.licenseKey,
           onChanged: (v) => setState(() => _licenseType = v),
           contentPadding: EdgeInsets.zero,
           activeColor: AppColors.primary,
-          secondary: price == null
-              ? null
-              : Text(
-                  '¥${BookItem.formatYuan(price)}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.warning,
-                  ),
-                ),
+          secondary: Text(
+            priced ? '¥${BookItem.formatYuan(tier.price)}' : '议价',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: priced ? AppColors.warning : AppColors.text3,
+            ),
+          ),
         );
       }).toList(),
     );
@@ -352,7 +363,7 @@ class _InquiryCreatePageState extends ConsumerState<InquiryCreatePage> {
         workId: widget.workId,
         // 无版权作品不提交授权类型（与后端归一口径一致）
         licenseType: copyrighted
-            ? _licenseType
+            ? _selectedTier(ref.read(workDetailProvider(widget.workId!)).valueOrNull)?.licenseKey
             : null,
         intendedUse: _intendedUseController.text.trim(),
         budget: budgetFen,

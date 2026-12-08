@@ -146,7 +146,8 @@ class LicenseType {
       case adaptation:
         return '改编授权';
       default:
-        return type;
+        // 作者自定义档位存的是后端生成的 key（以 c 开头），与企业端同口径
+        return type.startsWith('c') ? '自定义授权' : type;
     }
   }
 }

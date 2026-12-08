@@ -221,7 +221,9 @@ class _QuoteRecordsPageState extends ConsumerState<QuoteRecordsPage> {
       case 'exclusive': return '独家授权';
       case 'non_exclusive': return '非独家授权';
       case 'adaptation': return '改编授权';
-      default: return type ?? '-';
+      default:
+        if (type == null || type.isEmpty) return '-';
+        return type.startsWith('c') ? '自定义授权' : type;
     }
   }
 }
