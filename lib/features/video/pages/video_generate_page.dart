@@ -8,8 +8,10 @@ import '../../../shared/widgets/common_views.dart';
 import '../../bookstore/data/content_providers.dart';
 import '../../create/data/author_work_models.dart';
 import '../../create/data/author_work_providers.dart';
+import '../../create/data/work_character_models.dart';
 import '../data/video_models.dart';
 import '../data/video_providers.dart';
+import '../data/video_style_templates.dart';
 
 /// AI 生成视频：选作品 → 选分镜 → 选模型 / 写提示词 → 提交生成。
 class VideoGeneratePage extends ConsumerStatefulWidget {
@@ -34,14 +36,16 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   /// storyboard = 用现有分镜创作；prompt = 只写提示词自由创作。
   String _mode = 'storyboard';
 
+  /// null 表示默认带上作品里的全部人物；用户取消勾选后记录具体名单。
+  Set<int>? _characterIds;
+
   static const _worksQuery = (status: 'all', page: 1, pageSize: 50);
 
   @override
   void initState() {
     super.initState();
     _workId = (widget.workId ?? 0) > 0 ? widget.workId : null;
-    _storyboardId =
-        (widget.storyboardId ?? 0) > 0 ? widget.storyboardId : null;
+    _storyboardId = (widget.storyboardId ?? 0) > 0 ? widget.storyboardId : null;
     _promptController.addListener(_onPromptChanged);
   }
 
@@ -60,6 +64,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
   Widget build(BuildContext context) {
     final worksAsync = ref.watch(myWorksPageProvider(_worksQuery));
     final modelsAsync = ref.watch(videoModelsProvider);
+    ref.watch(videoStyleTemplatesProvider);
     final promptMode = _mode == 'prompt';
 
     return Scaffold(
@@ -72,6 +77,8 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
           const SizedBox(height: 18),
           if (promptMode) ...[
             const _SectionTitle(index: 1, title: '创作提示词'),
+            _buildStyleTemplates(maxLength: 700),
+            const SizedBox(height: 10),
             _InputCard(
               child: TextField(
                 controller: _promptController,
@@ -107,8 +114,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
               ),
               error: (error, _) => _InlineRetry(
                 message: error is ApiException ? error.message : '加载作品失败',
-                onRetry: () =>
-                    ref.invalidate(myWorksPageProvider(_worksQuery)),
+                onRetry: () => ref.invalidate(myWorksPageProvider(_worksQuery)),
               ),
               data: (page) {
                 final works = page.list;
@@ -125,16 +131,21 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
               },
             ),
             const SizedBox(height: 18),
-            const _SectionTitle(index: 2, title: '选择分镜'),
+            const _SectionTitle(index: 2, title: '出镜人物'),
+            _buildCharacters(),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 3, title: '选择分镜'),
             _buildStoryboards(),
             const SizedBox(height: 18),
-            const _SectionTitle(index: 3, title: '生成模型'),
+            const _SectionTitle(index: 4, title: '生成模型'),
             _buildModels(modelsAsync),
             const SizedBox(height: 18),
-            const _SectionTitle(index: 4, title: '视频标题（可选）'),
+            const _SectionTitle(index: 5, title: '视频标题（可选）'),
             _buildTitleInput(hint: '默认使用分镜所属章节标题'),
             const SizedBox(height: 14),
-            const _SectionTitle(index: 5, title: '补充提示词（可选）'),
+            const _SectionTitle(index: 6, title: '补充提示词（可选）'),
+            _buildStyleTemplates(maxLength: 500),
+            const SizedBox(height: 10),
             _InputCard(
               child: TextField(
                 controller: _promptController,
@@ -159,6 +170,170 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
       ),
       bottomNavigationBar: _buildSubmitBar(),
     );
+  }
+
+  List<VideoStyleTemplate> _styleItems() =>
+      ref.read(videoStyleTemplatesProvider).valueOrNull ?? videoStyleTemplates;
+
+  Widget _buildStyleTemplates({required int maxLength}) {
+    final current = _promptController.text.trim();
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in _styleItems())
+          GestureDetector(
+            onTap: () => _applyStyleTemplate(item, maxLength),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: current.contains(item.prompt)
+                    ? AppColors.primary.withOpacity(0.08)
+                    : AppColors.card,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: current.contains(item.prompt)
+                      ? AppColors.primary
+                      : AppColors.divider,
+                  width: current.contains(item.prompt) ? 1.4 : 1,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: current.contains(item.prompt)
+                          ? AppColors.primary
+                          : AppColors.text1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.summary,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: AppColors.text3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 点选模板写入提示词框：空稿或只套过模板时直接替换，否则追加在前面。
+  void _applyStyleTemplate(VideoStyleTemplate item, int maxLength) {
+    final current = _promptController.text.trim();
+    final known = <VideoStyleTemplate>[
+      ..._styleItems(),
+      ...videoStyleTemplates,
+    ];
+    final onlyStyle =
+        current.isEmpty || known.any((row) => row.prompt == current);
+    String next;
+    if (onlyStyle) {
+      next = item.prompt;
+    } else if (current.contains(item.prompt)) {
+      next = current;
+    } else {
+      next = '${item.prompt}\n$current';
+    }
+    if (next.length > maxLength) next = next.substring(0, maxLength);
+    _promptController.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+  }
+
+  Widget _buildCharacters() {
+    final workId = _workId;
+    if (workId == null) {
+      return const _InlineHint('先选择作品，再挑选出镜人物');
+    }
+    final async = ref.watch(workCharactersProvider(workId));
+    return async.when(
+      skipLoadingOnRefresh: true,
+      loading: () => const _InlineHint('加载人物…'),
+      error: (_, __) => const _InlineHint('人物形象加载失败，本次生成只沿用分镜内容'),
+      data: (characters) {
+        if (characters.isEmpty) {
+          return const _InlineHint('这部作品还没有人物形象，去作品资料里设置后再来');
+        }
+        final selected = _selectedCharacterIds(characters);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final character in characters)
+                  _CharacterChip(
+                    character: character,
+                    selected: selected.contains(character.characterId),
+                    onTap: () => _toggleCharacter(character, characters),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => setState(() {
+                    _characterIds = selected.length == characters.length
+                        ? <int>{}
+                        : characters
+                            .map((character) => character.characterId)
+                            .toSet();
+                  }),
+                  style: TextButton.styleFrom(
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    selected.length == characters.length ? '取消全选' : '全选',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    '选中的人物会以「出镜人物」写进生成提示词',
+                    style: TextStyle(fontSize: 10.5, color: AppColors.text3),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Set<int> _selectedCharacterIds(List<WorkCharacter> characters) =>
+      _characterIds ??
+      characters.map((character) => character.characterId).toSet();
+
+  void _toggleCharacter(
+    WorkCharacter character,
+    List<WorkCharacter> characters,
+  ) {
+    final next = _selectedCharacterIds(characters).toSet();
+    if (!next.remove(character.characterId)) {
+      next.add(character.characterId);
+    }
+    setState(() => _characterIds = next);
   }
 
   Widget _buildTitleInput({required String hint}) {
@@ -391,7 +566,8 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w400,
                         color: AppColors.text1,
                       ),
                     ),
@@ -422,6 +598,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     setState(() {
       if (_workId != picked.workId) {
         _storyboardId = null;
+        _characterIds = null;
         _titleController.clear();
       }
       _workId = picked.workId;
@@ -442,15 +619,22 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     setState(() => _submitting = true);
     try {
       final models = ref.read(videoModelsProvider).valueOrNull;
-      final model = models == null || models.isEmpty
+      final model =
+          models == null || models.isEmpty ? null : _effectiveModel(models);
+      final characters = ref.read(workCharactersProvider(workId)).valueOrNull;
+      final characterIds = characters == null
           ? null
-          : _effectiveModel(models);
-      final videoId = await ref.read(videoRepositoryProvider).createFromStoryboard(
-            storyboardId: storyboardId,
-            model: model,
-            prompt: _promptController.text,
-            title: _titleController.text,
-          );
+          : (_characterIds ??
+                  characters.map((character) => character.characterId).toSet())
+              .toList();
+      final videoId =
+          await ref.read(videoRepositoryProvider).createFromStoryboard(
+                storyboardId: storyboardId,
+                model: model,
+                prompt: _promptController.text,
+                title: _titleController.text,
+                characterIds: characterIds,
+              );
       if (!mounted) return;
       ref.invalidate(videoStatsProvider);
       ref.invalidate(videoListProvider);
@@ -476,9 +660,8 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     setState(() => _submitting = true);
     try {
       final models = ref.read(videoModelsProvider).valueOrNull;
-      final model = models == null || models.isEmpty
-          ? null
-          : _effectiveModel(models);
+      final model =
+          models == null || models.isEmpty ? null : _effectiveModel(models);
       final videoId = await ref.read(videoRepositoryProvider).createFromPrompt(
             prompt: prompt,
             model: model,
@@ -552,9 +735,8 @@ class _ModeChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withOpacity(0.08)
-              : AppColors.card,
+          color:
+              selected ? AppColors.primary.withOpacity(0.08) : AppColors.card,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: selected ? AppColors.primary : AppColors.divider,
@@ -775,6 +957,108 @@ class _StoryboardOption extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CharacterChip extends StatelessWidget {
+  const _CharacterChip({
+    required this.character,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final WorkCharacter character;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.primaryTint,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        character.name.isEmpty ? '?' : character.name.substring(0, 1),
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.primary,
+        ),
+      ),
+    );
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+        decoration: BoxDecoration(
+          color:
+              selected ? AppColors.primary.withOpacity(0.08) : AppColors.card,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.divider,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipOval(
+              child: character.hasAvatar
+                  ? Image.network(
+                      character.avatarUrl,
+                      width: 34,
+                      height: 34,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => placeholder,
+                    )
+                  : placeholder,
+            ),
+            const SizedBox(width: 7),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    character.name.isEmpty ? '未命名人物' : character.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? AppColors.primary : AppColors.text1,
+                    ),
+                  ),
+                  if (character.roleLabel.isNotEmpty)
+                    Text(
+                      character.roleLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.text3,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: 5),
+              const Icon(
+                Icons.check_circle,
+                size: 14,
+                color: AppColors.primary,
+              ),
+            ],
           ],
         ),
       ),
