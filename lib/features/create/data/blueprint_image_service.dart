@@ -14,6 +14,17 @@ enum ImageViewStatus { running, done, failed }
 
 typedef ImageViewProgress = void Function(String viewKey, ImageViewStatus status);
 
+/// 出图即回调（viewKey, /profile 相对地址）：后续视角失败也不该丢掉已扣积分的成品。
+typedef ImageViewReady = void Function(String viewKey, String url);
+
+/// 三视图视角元数据（key/label/viewCaption/direction），人物与物品共用形状。
+typedef ImageViewMeta = ({
+  String key,
+  String label,
+  String viewCaption,
+  String direction,
+});
+
 /// 可选画风（管理端维护，用户端只读）。
 class ImageStyleOption {
   const ImageStyleOption(this.styleId, this.styleName);
@@ -82,13 +93,13 @@ class BlueprintImageService {
   final ApiClient _api;
 
   /// 单次生图可能排队 + 出图较慢，接收超时放宽到 4 分钟。
-  static const Duration _imageTimeout = Duration(minutes: 4);
+  /// 后端等方舟最多 5 分钟，这里留 5.5 分钟：前端先断等于把已计费的成品丢掉重来。
+  static const Duration _imageTimeout = Duration(minutes: 5, seconds: 30);
 
   /// 竖幅 3:4，给头顶与脚下留边距，避免方形画布把人物挤成半身。
   static const String _viewSize = '1728x2304';
 
-  static const List<({String key, String label, String viewCaption, String direction})>
-      characterViews = [
+  static const List<ImageViewMeta> characterViews = [
     (
       key: 'front',
       label: '正面',
@@ -109,8 +120,7 @@ class BlueprintImageService {
     ),
   ];
 
-  static const List<({String key, String label, String viewCaption, String direction})>
-      itemViews = [
+  static const List<ImageViewMeta> itemViews = [
     (
       key: 'front',
       label: '主视',
@@ -131,11 +141,37 @@ class BlueprintImageService {
     ),
   ];
 
+  // 构图硬要求放在提示词开头、收口确认放在结尾：模型对首尾最敏感，
+  // 「镜头拉远 + 人物占比 70% + 上下各留 12%~18% 纯白」这类正面可执行描述，
+  // 比中段一句「严禁裁切」有效得多，也让每张只花一次额度。
+  static const String _frameBody =
+      '【构图硬要求·最高优先级】竖幅 3:4 远景全身镜头（full shot / long shot），镜头后移把整个人物纳入画面：'
+      '人物从头顶发丝到鞋底完整可见并居于画面中央，人物高度约占画面高度的 70%，头顶上方保留约 12% 的纯白空白，'
+      '鞋底下方保留约 18% 的纯白空白，画面最上一行与最下一行都是纯白背景。';
+
+  static const String _frameBodyRef =
+      '【构图硬要求·最高优先级】竖幅 3:4 远景全身镜头（full shot / long shot），机位与景别保持与参考图一致或更远（只换视角，镜头不推近）：'
+      '人物从头顶发丝到鞋底完整可见并居于画面中央，人物高度约占画面高度的 70%，头顶上方保留约 12% 的纯白空白，'
+      '鞋底下方保留约 18% 的纯白空白，画面最上一行与最下一行都是纯白背景。';
+
+  static const String _frameItem =
+      '【构图硬要求·最高优先级】产品级全景镜头：道具完整轮廓全部入画并居于画面中央，画面四周保留约 15% 的纯色空白边距，'
+      '任何部件都不得贴近或超出画面边缘，画面最上一行与最下一行都是纯色背景。';
+
+  static const String _checkBody =
+      '最终构图确认：头顶上方与鞋底下方均为连续纯白空白，人物完整、居中，没有被画面任何一条边缘切断。';
+
+  static const String _checkItem =
+      '最终构图确认：道具完整居中，四周纯色空白边距清晰，没有任何部件被画面边缘切断。';
+
   static const String _viewNegative =
-      '半身像, 大腿以上, 膝盖以上, 特写, 近景, 身体被画面边缘裁切, 缺少脚部, 缺少头顶, 构图过紧, 多视角拼图, 文字, 标注, 水印, 有色背景';
+      '半身像, 大腿以上, 膝盖以上, 特写, 近景, 中景, 镜头过近, 人物过大充满画面, 身体被画面边缘裁切, '
+      '身体触及画面边缘, 脚部贴住画面底边, 头顶贴住画面顶边, 缺少脚部, 缺少头顶, 脚下长投影触及画面边缘, '
+      '构图过紧, 多视角拼图, 文字, 标注, 水印, 有色背景';
 
   static const String _itemNegative =
-      '多个不同道具, 多视角拼图, 被画面边缘裁切, 文字, 标注, 水印, 手持的人, 复杂背景, 照片写实噪点';
+      '多个不同道具, 多个不同角度, 多视角拼图, 被画面边缘裁切, 道具触及画面边缘, 道具充满画面, 局部特写, 镜头过近, '
+      '文字, 标注, 水印, 手持的人, 复杂背景, 照片写实噪点';
 
   static const String _coverNegative =
       '任何文字, 标题, 字母, 数字, 排版, 水印, logo, 立体书模型, 书脊, 手持的书, 模糊, 低分辨率';
@@ -351,19 +387,20 @@ class BlueprintImageService {
         .join('/');
     final withRef = viewKey != 'front';
     return [
-      '角色设定图（character sheet）：竖幅全身立绘（full-body turnaround），画面中必须有且仅有该角色从头到脚的完整身体——${view.viewCaption}。',
+      '${withRef ? _frameBodyRef : _frameBody}角色设定图（character sheet）：竖幅全身立绘（full-body turnaround），画面中必须有且仅有该角色从头到脚的完整身体——${view.viewCaption}。',
       '角色：${character.name.trim().isEmpty ? '未命名角色' : character.name.trim()}'
           '${identity.isEmpty ? '' : '（$identity）'}'
           '${character.role.trim().isEmpty ? '' : '，身份：${character.role.trim()}'}',
       '外观设定：${character.appearance.trim().isEmpty ? '按名字与身份做合理、克制的现代角色设计' : character.appearance.trim()}',
       '视角要求：${view.direction}；双臂自然下垂，自然站立。',
-      '构图（最高优先级）：竖幅全身像，角色必须从头到脚完整入画——头顶发丝与双脚（含鞋子）都要清晰可见，并在头顶和脚下各留出少量空白边距；严禁大腿以上、膝盖以上的半身取景，严禁裁切头部、脚部或任何身体部位。',
+      '构图（最高优先级）：竖幅全身像，角色必须从头到脚完整入画——头顶发丝与双脚（含鞋子）都要清晰可见，并在头顶上方与鞋底下方各保留约 12%~18% 的纯白空白；严禁大腿以上、膝盖以上的半身取景，严禁裁切头部、脚部或任何身体部位。',
       withRef
           ? '一致性：本图与参考图必须是完全同一个人——脸型五官、发型发色、服装款式与配色、体型比例、随身物品严格一致，只是把同一个身体换到该视角，不得换装、不得改发型、不得增删任何设计元素。'
           : '一致性：全身按真实人体比例设计，服装形态单一且确定，作为后续侧面、背面视角的定稿基准。',
       '硬性约束：整张画布只出现这一个角色的这一个视角；不得并排画多个视角、不得重复出现同一角色、不得有镜面分身或背景人物。',
       '画面：纯白无缝背景，均匀影棚光，无明显投影；角色设定稿风格，线条干净，服装与材质细节清晰。',
       '不要：只画大腿以上或膝盖以上的半身像、裁切掉脚部或头顶、任何文字与标注、水印、多余人物、镜面分身、同图多视角拼图、背景道具、畸形的手指。',
+      _checkBody,
       if (style.trim().isNotEmpty) '整体画风：$style',
       if (notes.trim().isNotEmpty) '补充要求：$notes',
     ].join('\n');
@@ -389,7 +426,7 @@ class BlueprintImageService {
     }
     final withRef = viewKey != 'front';
     return [
-      '道具设定图（prop sheet）：画面中只有这一个道具的这一个角度——${view.viewCaption}，不得并排画多个角度。',
+      '$_frameItem道具设定图（prop sheet）：画面中只有这一个道具的这一个角度——${view.viewCaption}，不得并排画多个角度。',
       '道具：${item.name.trim().isEmpty ? '未命名道具' : item.name.trim()}',
       '外观描述：${item.desc.trim().isNotEmpty ? item.desc.trim() : (item.state.trim().isNotEmpty ? item.state.trim() : '按名字与用途做合理、克制的道具设计')}',
       if (item.state.trim().isNotEmpty) '剧情状态（仅影响磨损与氛围，不改变款式）：${item.state.trim()}',
@@ -400,6 +437,7 @@ class BlueprintImageService {
           : '一致性：造型、材质与配色以本图为准并单一确定，作为后续侧视、背视角度的定稿基准。',
       '画面：纯色中性背景（浅灰或白），均匀产品级打光，边缘清晰；道具设定稿风格，线条干净，材质细节清晰。',
       '不要：被裁切局部的道具、画面中出现第二个物体、文字与标注、水印、手持的人、复杂场景背景。',
+      _checkItem,
       if (style.trim().isNotEmpty) '整体画风：$style',
       if (notes.trim().isNotEmpty) '补充要求：$notes',
     ].join('\n');
@@ -441,39 +479,31 @@ class BlueprintImageService {
   // ================================================================
 
   /// 人物三视图：正面 → 侧面/背面（各带正面参考图）。
-  /// 返回 {front, side, back} 的 /profile 相对地址；串行生成，逐张回调进度。
+  /// 返回本次生成的 {front, side, back} /profile 相对地址；串行生成，逐张回调进度。
+  /// [only] 只重出指定视角（其余沿用已入库的正面图当参考），不必为一张构图重付三张钱。
+  /// 每张出图立刻经 [onViewReady] 交出，后续视角失败也不影响已扣积分的成品入库。
   Future<Map<String, String>> generateCharacterViews(
     BlueprintCharacter character, {
     String style = '',
     String notes = '',
     int styleId = 0,
+    List<String>? only,
     ImageViewProgress? onProgress,
+    ImageViewReady? onViewReady,
   }) async {
     await ensureTemplates(styleId);
-    final negative = () {
-      final t = _templateOf('ai.image.character_negative', styleId);
-      return t.isEmpty ? _viewNegative : t;
-    }();
-    final urls = <String, String>{};
-    String? frontRef;
-    for (final view in characterViews) {
-      onProgress?.call(view.key, ImageViewStatus.running);
-      try {
-        final shot = await _generate(
-          prompt: characterViewPrompt(character, view.key,
-              style: style, notes: notes, styleId: styleId),
-          refs: frontRef == null ? const [] : [frontRef],
-          negative: negative,
-        );
-        if (view.key == 'front') frontRef = shot.ref;
-        urls[view.key] = shot.url;
-        onProgress?.call(view.key, ImageViewStatus.done);
-      } catch (e) {
-        onProgress?.call(view.key, ImageViewStatus.failed);
-        rethrow;
-      }
-    }
-    return urls;
+    return _runViews(
+      views: characterViews,
+      lockId: 'character:${character.key}',
+      existing: character.threeViewUrls,
+      only: only,
+      negative: _negativeOf('ai.image.character_negative', _viewNegative, styleId),
+      promptFor: (String view) => characterViewPrompt(character, view,
+          style: style, notes: notes, styleId: styleId),
+      onProgress: onProgress,
+      onViewReady: onViewReady,
+      needFrontHint: '还没有正面三视图，无法只重出其他视角，请先生成完整三视图',
+    );
   }
 
   /// 物品三视图：主视 → 侧视/背视（各带主视图参考图），链路与人物一致。
@@ -482,34 +512,83 @@ class BlueprintImageService {
     String style = '',
     String notes = '',
     int styleId = 0,
+    List<String>? only,
     ImageViewProgress? onProgress,
+    ImageViewReady? onViewReady,
   }) async {
     await ensureTemplates(styleId);
-    final negative = () {
-      final t = _templateOf('ai.image.item_negative', styleId);
-      return t.isEmpty ? _itemNegative : t;
-    }();
-    final urls = <String, String>{};
-    String? frontRef;
-    for (final view in itemViews) {
-      onProgress?.call(view.key, ImageViewStatus.running);
-      try {
-        final shot = await _generate(
-          prompt: itemViewPrompt(item, view.key,
-              style: style, notes: notes, styleId: styleId),
-          refs: frontRef == null ? const [] : [frontRef],
-          negative: negative,
-        );
-        if (view.key == 'front') frontRef = shot.ref;
-        urls[view.key] = shot.url;
-        onProgress?.call(view.key, ImageViewStatus.done);
-      } catch (e) {
-        onProgress?.call(view.key, ImageViewStatus.failed);
-        rethrow;
-      }
-    }
-    return urls;
+    return _runViews(
+      views: itemViews,
+      lockId: 'item:${item.key}',
+      existing: item.threeViewUrls,
+      only: only,
+      negative: _negativeOf('ai.image.item_negative', _itemNegative, styleId),
+      promptFor: (String view) => itemViewPrompt(item, view,
+          style: style, notes: notes, styleId: styleId),
+      onProgress: onProgress,
+      onViewReady: onViewReady,
+      needFrontHint: '还没有主视图，无法只重出其他角度，请先生成完整三视图',
+    );
   }
+
+  String _negativeOf(String key, String fallback, [int styleId = 0]) {
+    final template = _templateOf(key, styleId);
+    return template.isEmpty ? fallback : template;
+  }
+
+  /// 三视图共用链路：按视角顺序串行，每张一次计费，绝不做出图后判构图再重画。
+  Future<Map<String, String>> _runViews({
+    required List<ImageViewMeta> views,
+    required String lockId,
+    required Map<String, String> existing,
+    required List<String>? only,
+    required String negative,
+    required String Function(String viewKey) promptFor,
+    required String needFrontHint,
+    ImageViewProgress? onProgress,
+    ImageViewReady? onViewReady,
+  }) async {
+    if (_busyViews.containsKey(lockId)) {
+      throw ApiException('该对象的三视图正在生成中，请等当前任务完成');
+    }
+    final targets = only == null
+        ? views
+        : views.where((view) => only.contains(view.key)).toList();
+    final redrawsFront = targets.any((view) => view.key == 'front');
+    String ref = redrawsFront ? '' : (existing['front'] ?? '');
+    final urls = <String, String>{};
+    _busyViews[lockId] = true;
+    try {
+      if (!redrawsFront && ref.isEmpty && targets.any((view) => view.key != 'front')) {
+        throw ApiException(needFrontHint);
+      }
+      for (final view in targets) {
+        onProgress?.call(view.key, ImageViewStatus.running);
+        try {
+          final shot = await _generate(
+            prompt: promptFor(view.key),
+            refs: ref.isEmpty ? const [] : [ref],
+            negative: negative,
+          );
+          if (view.key == 'front') ref = shot.ref;
+          urls[view.key] = shot.url;
+          onViewReady?.call(view.key, shot.url);
+          onProgress?.call(view.key, ImageViewStatus.done);
+        } catch (e) {
+          onProgress?.call(view.key, ImageViewStatus.failed);
+          rethrow;
+        }
+      }
+      return urls;
+    } finally {
+      _busyViews.remove(lockId);
+    }
+  }
+
+  /// 正在生成三视图的对象（character:key / item:key），入口不止一处时用它挡住重复计费。
+  final Map<String, bool> _busyViews = {};
+
+  bool isViewsBusy(String lockId) => _busyViews.containsKey(lockId);
 
   /// 作品封面生成，返回转存后的 /profile 相对地址（由调用方写作品基本信息）。
   Future<String> generateCover({

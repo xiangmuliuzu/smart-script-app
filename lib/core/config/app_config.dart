@@ -24,9 +24,10 @@ class AppConfig {
   static const Duration receiveTimeout = Duration(seconds: 30);
 
   /// 是否输出网络日志（禁止打印 Token/密码/验证码）。
+  /// 默认关闭，正式包不打；本地排查时用 --dart-define=ENABLE_NETWORK_LOG=true 打开。
   static const bool enableNetworkLog = bool.fromEnvironment(
     'ENABLE_NETWORK_LOG',
-    defaultValue: true,
+    defaultValue: false,
   );
 
   /// 是否 production 构建（禁止演示会话）。

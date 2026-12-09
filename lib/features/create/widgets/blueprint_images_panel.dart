@@ -16,7 +16,8 @@ import '../data/blueprint_providers.dart';
 /// - 生成结果实时写回资料会话（PUT blueprint media），成功后回调 [onSaved] 刷新版图；
 /// - 人物可从图库免费素材整组兜底（一组三张，不消耗额度）；
 ///
-/// App 端不做 PC 的「裁切自动检测重试」：构图不满意用「重新生成」人工兜底。
+/// App 端不做「出图后判构图再重画」：那张已经扣过积分，构图靠提示词保证，
+/// 个别视角不满意用「只重出」单张补，一张一张付。
 class BlueprintImagesPanel extends ConsumerStatefulWidget {
   const BlueprintImagesPanel({
     super.key,
@@ -47,6 +48,9 @@ class BlueprintImagesPanel extends ConsumerStatefulWidget {
 class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   /// 当前有效地址（已存 + 本轮新生成），键 front/side/back。
   Map<String, String> _urls = {};
+  /// 本轮真正扣费出图的视角，用于失败时判断还有多少成品需要保住。
+  Map<String, String> _billed = {};
+  bool get _hasBilled => _billed.isNotEmpty;
 
   /// 证件照地址：三视图完成后从正面图自动裁剪。
   String _portraitUrl = '';
@@ -131,53 +135,70 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   // 动作
   // ================================================================
 
-  Future<void> _generate() async {
+  Future<void> _generate({List<String>? only}) async {
     if (_busy || _splitting) return;
+    final service = ref.read(blueprintImageServiceProvider);
+    final lockId = '${_isCharacter ? 'character' : 'item'}:$_entryKey';
+    if (service.isViewsBusy(lockId)) {
+      if (mounted) setState(() => _error = '该对象的三视图正在生成中，请等当前任务完成');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
       _status = {};
+      _billed = {};
     });
-    final service = ref.read(blueprintImageServiceProvider);
     void onProgress(String viewKey, ImageViewStatus status) {
       if (mounted) setState(() => _status[viewKey] = status);
     }
 
+    void onViewReady(String viewKey, String url) {
+      _billed[viewKey] = url;
+      if (mounted) setState(() => _urls[viewKey] = url);
+    }
+
+    final redrawsFront = only == null || only.contains('front');
     try {
-      final urls = _isCharacter
-          ? await service.generateCharacterViews(
-              widget.character!,
-              style: widget.artStyle,
-              styleId: _styleId,
-              onProgress: onProgress,
-            )
-          : await service.generateItemViews(
-              widget.item!,
-              style: widget.artStyle,
-              styleId: _styleId,
-              onProgress: onProgress,
-            );
+      if (_isCharacter) {
+        await service.generateCharacterViews(
+          widget.character!,
+          style: widget.artStyle,
+          styleId: _styleId,
+          only: only,
+          onProgress: onProgress,
+          onViewReady: onViewReady,
+        );
+      } else {
+        await service.generateItemViews(
+          widget.item!,
+          style: widget.artStyle,
+          styleId: _styleId,
+          only: only,
+          onProgress: onProgress,
+          onViewReady: onViewReady,
+        );
+      }
       if (!mounted) return;
-      setState(() {
-        _urls.addAll(urls);
-        _busy = false;
-      });
-      if (_isCharacter) await _cropPortrait(urls['front'] ?? '');
+      setState(() => _busy = false);
+      if (_isCharacter && redrawsFront) await _cropPortrait(_urls['front'] ?? '');
       await _persist();
     } on ApiException catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = e.message;
-        });
-      }
+      await _recoverPartial(e.message);
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = '生图失败，请稍后重试';
-        });
-      }
+      await _recoverPartial('生图失败，请稍后重试');
+    }
+  }
+
+  /// 失败收尾：本轮已出图的视角照常入库并说明原因，避免提示「重新生成」让人重复付费。
+  Future<void> _recoverPartial(String message) async {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (_hasBilled) {
+      setState(() => _error = '$message（本轮已生成的视角已保留，不会重复扣费）');
+      await _persist();
+    } else {
+      setState(() => _error = message);
     }
   }
 
@@ -331,7 +352,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
               ),
             if (_isCharacter) const SizedBox(width: 8),
             FilledButton.icon(
-              onPressed: _busy || _splitting ? null : _generate,
+              onPressed: _busy || _splitting ? null : () => _generate(),
               icon: _busy
                   ? const SizedBox(
                       width: 14,
@@ -353,10 +374,35 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
         Text(
           _busy
               ? '三视图串行生成中（约 1-3 分钟），正面图会作为侧/背参考锁定同一角色。'
-              : '先出正面，再以正面为参考出侧面、背面；每张消耗 50 积分，完成后自动裁剪证件照，构图不满意可重新生成。',
-          style: const TextStyle(
-              fontSize: 10.5, height: 1.5, color: AppColors.text3),
+              : '先出正面，再以正面为参考出侧面、背面；每张消耗 50 积分，完成后自动裁剪证件照。'
+                  '某个视角构图不满意，用「只重出」单张补，不必三张重画。',
+          style: const TextStyle(fontSize: 10.5, height: 1.5, color: AppColors.text3),
+
         ),
+        if (hasAny && !_busy && !_splitting) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text('只重出',
+                  style: TextStyle(fontSize: 11, color: AppColors.text3)),
+              const SizedBox(width: 6),
+              for (final view in _views)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: OutlinedButton(
+                    onPressed: () => _generate(only: [view.key]),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                    child: Text(view.label),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
