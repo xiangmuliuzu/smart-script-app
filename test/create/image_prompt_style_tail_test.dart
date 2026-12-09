@@ -111,5 +111,22 @@ void main() {
       expect(prompt, contains('青铜铃'));
       expect(prompt, endsWith('整体画风：半写实'));
     });
+
+    test('内置提示词把远景全身构图要求写在开头并收口', () {
+      final service = _serviceWithPrompts(<String, String>{});
+      final front = service.characterViewPrompt(_character, 'front');
+      expect(front, startsWith('【构图硬要求·最高优先级】'));
+      expect(front, contains('远景全身镜头'));
+      expect(front, contains('12%'));
+      expect(front, contains('最终构图确认'));
+      final side = service.characterViewPrompt(_character, 'side');
+      expect(side, contains('机位与景别保持与参考图一致或更远'));
+      final item = service.itemViewPrompt(
+        const BlueprintItem(name: '青铜铃', desc: '铜身开裂，系红绳'),
+        'front',
+      );
+      expect(item, startsWith('【构图硬要求·最高优先级】'));
+      expect(item, contains('最终构图确认'));
+    });
   });
 }
