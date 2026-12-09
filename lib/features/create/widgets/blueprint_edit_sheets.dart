@@ -144,12 +144,11 @@ class _FieldsSheetState extends State<_FieldsSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var index = 0;
-                          index < widget.fields.length;
-                          index++)
+                      for (var index = 0; index < widget.fields.length; index++)
                         Padding(
                           padding: EdgeInsets.only(
-                              bottom: index == widget.fields.length - 1 ? 0 : 14),
+                              bottom:
+                                  index == widget.fields.length - 1 ? 0 : 14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -170,8 +169,9 @@ class _FieldsSheetState extends State<_FieldsSheet> {
                                     : TextInputType.text,
                                 style: TextStyle(
                                   fontSize: 14,
-                                  height:
-                                      widget.fields[index].multiline ? 1.8 : 1.4,
+                                  height: widget.fields[index].multiline
+                                      ? 1.8
+                                      : 1.4,
                                 ),
                                 decoration: InputDecoration(
                                   hintText: widget.fields[index].hintText,
@@ -236,8 +236,10 @@ Future<BlueprintStoryCore?> showStoryCoreEditSheet(
         hintText: '写清主角是谁、核心冲突、故事走向与结局基调。',
       ),
       BlueprintField(label: '核心冲突', value: story.coreConflict, maxLength: 500),
-      BlueprintField(label: '叙事风格', value: story.narrativeStyle, maxLength: 500),
-      BlueprintField(label: '内容边界', value: story.contentBoundary, maxLength: 500),
+      BlueprintField(
+          label: '叙事风格', value: story.narrativeStyle, maxLength: 500),
+      BlueprintField(
+          label: '内容边界', value: story.contentBoundary, maxLength: 500),
       BlueprintField(label: '结局基调', value: story.endingTone, maxLength: 500),
     ],
   );
@@ -273,9 +275,8 @@ Future<BlueprintWorld?> showWorldEditSheet(
       BlueprintField(
         label: '规则',
         value: world.rules
-            .map((rule) => rule.detail.isEmpty
-                ? rule.name
-                : '${rule.name}：${rule.detail}')
+            .map((rule) =>
+                rule.detail.isEmpty ? rule.name : '${rule.name}：${rule.detail}')
             .join('\n'),
         multiline: true,
         hintText: '一行一条，例如：只有直播中的声音能被听见，录播不行。',
@@ -360,6 +361,9 @@ Future<BlueprintCharacter?> showCharacterEditSheet(
     goal: result['人物目标'] ?? '',
     secret: result['人物秘密'] ?? '',
     growth: result['成长线'] ?? '',
+    // 编辑文本不丢已生成图片：原样保留三视图与证件照。
+    threeViewUrls: character.threeViewUrls,
+    portraitUrl: character.portraitUrl,
   );
 }
 
@@ -391,6 +395,9 @@ Future<BlueprintItem?> showItemEditSheet(
     owner: result['持有人'] ?? '',
     count: result['件数'] ?? '',
     state: result['当前状态'] ?? '',
+    // 编辑文本不丢已生成图片：原样保留主图与三视图。
+    imageUrl: item.imageUrl,
+    threeViewUrls: item.threeViewUrls,
   );
 }
 
@@ -451,6 +458,7 @@ Future<String?> showItemDetailSheet(
                           name: item.name,
                           size: 92,
                           radius: 12,
+                          imageUrl: item.frontUrl,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -467,7 +475,8 @@ Future<String?> showItemDetailSheet(
                                 [
                                   '关键物品',
                                   if (item.owner.isNotEmpty) '${item.owner}持有',
-                                  if (item.count.isNotEmpty) '共 ${item.count} 件',
+                                  if (item.count.isNotEmpty)
+                                    '共 ${item.count} 件',
                                 ].join(' · '),
                                 style: const TextStyle(
                                     fontSize: 12, color: AppColors.text3),

@@ -102,7 +102,8 @@ class CharacterPortrait extends StatelessWidget {
                 left: 6,
                 bottom: 6,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                   decoration: BoxDecoration(
                     color: Colors.black.withOpacity(0.42),
                     borderRadius: BorderRadius.circular(4),
@@ -161,7 +162,8 @@ class CharacterAvatarChip extends StatelessWidget {
         ),
         border: Border.all(color: Colors.white, width: 2),
         boxShadow: const [
-          BoxShadow(color: Color(0x29000000), blurRadius: 8, offset: Offset(0, 2)),
+          BoxShadow(
+              color: Color(0x29000000), blurRadius: 8, offset: Offset(0, 2)),
         ],
       ),
       child: ClipOval(
@@ -260,7 +262,7 @@ class _ThreeViewCell extends StatelessWidget {
   }
 }
 
-/// 物品图形：深色底 + 线稿。
+/// 物品图形：有生成图时展示图片，否则深色底线稿占位。
 class ItemArtwork extends StatelessWidget {
   const ItemArtwork({
     super.key,
@@ -268,6 +270,7 @@ class ItemArtwork extends StatelessWidget {
     required this.name,
     this.size = 62,
     this.radius = 10,
+    this.imageUrl = '',
   });
 
   final String icon;
@@ -275,11 +278,18 @@ class ItemArtwork extends StatelessWidget {
   final double size;
   final double radius;
 
+  /// 已生成的物品图片地址；有值时替代线稿占位图。
+  final String imageUrl;
+
   @override
   Widget build(BuildContext context) {
+    final glyph = CustomPaint(
+      painter: ItemGlyphPainter(icon: icon, name: name),
+    );
     return Container(
       width: size,
       height: size,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         gradient: const LinearGradient(
@@ -288,9 +298,15 @@ class ItemArtwork extends StatelessWidget {
           colors: [Color(0xFF23272D), Color(0xFF3C444C), Color(0xFF5A626B)],
         ),
       ),
-      child: CustomPaint(
-        painter: ItemGlyphPainter(icon: icon, name: name),
-      ),
+      child: imageUrl.isEmpty
+          ? glyph
+          : Image.network(
+              AppConfig.resolveAssetUrl(imageUrl),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => glyph,
+            ),
     );
   }
 }
@@ -306,7 +322,8 @@ class ItemGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // 160x110 设计稿坐标，等比缩放到画布内居中。
     const design = Size(160, 110);
-    final scale = math.min(size.width / design.width, size.height / design.height) * 0.86;
+    final scale =
+        math.min(size.width / design.width, size.height / design.height) * 0.86;
     canvas.save();
     canvas.translate(
       (size.width - design.width * scale) / 2,
@@ -337,7 +354,8 @@ class ItemGlyphPainter extends CustomPainter {
             const Rect.fromLTWH(16, 20, 128, 72), const Radius.circular(7));
         canvas.drawRRect(body, paper);
         canvas.drawRRect(body, ink);
-        canvas.drawRect(const Rect.fromLTWH(28, 30, 104, 38), teal..strokeWidth = 1.3);
+        canvas.drawRect(
+            const Rect.fromLTWH(28, 30, 104, 38), teal..strokeWidth = 1.3);
         for (final cx in <double>[58, 102]) {
           canvas.drawCircle(Offset(cx, 49), 11, teal);
           canvas.drawCircle(Offset(cx, 49), 3.4, tealFill);
@@ -408,9 +426,12 @@ class ItemGlyphPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.2
           ..strokeCap = StrokeCap.round;
-        canvas.drawArc(const Rect.fromLTWH(50, 34, 30, 18), 3.4, 1.4, false, feature);
-        canvas.drawArc(const Rect.fromLTWH(80, 34, 30, 18), 4.6, -1.4, false, feature);
-        canvas.drawArc(const Rect.fromLTWH(64, 62, 32, 18), 0.35, 2.4, false, teal);
+        canvas.drawArc(
+            const Rect.fromLTWH(50, 34, 30, 18), 3.4, 1.4, false, feature);
+        canvas.drawArc(
+            const Rect.fromLTWH(80, 34, 30, 18), 4.6, -1.4, false, feature);
+        canvas.drawArc(
+            const Rect.fromLTWH(64, 62, 32, 18), 0.35, 2.4, false, teal);
         canvas.drawLine(const Offset(80, 26), const Offset(80, 62), muted);
         break;
       case 'note':
@@ -506,7 +527,8 @@ class RelationBoard extends StatelessWidget {
     }
     final nodes = _layout(characters.take(8).toList());
     final byKey = {for (final node in nodes) node.character.key: node};
-    final drawable = <({RelationNode from, RelationNode to, RelationEdge edge})>[];
+    final drawable =
+        <({RelationNode from, RelationNode to, RelationEdge edge})>[];
     for (final edge in edges) {
       final from = byKey[edge.a];
       final to = byKey[edge.b];
@@ -626,7 +648,8 @@ class RelationBoard extends StatelessWidget {
                   node.character.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.text1),
+                  style:
+                      const TextStyle(fontSize: 10.5, color: AppColors.text1),
                 ),
               ),
             ],
@@ -774,7 +797,8 @@ class _DashLinePainter extends CustomPainter {
     }
     var x = 0.0;
     while (x < size.width) {
-      canvas.drawLine(Offset(x, y), Offset(math.min(x + 4, size.width), y), paint);
+      canvas.drawLine(
+          Offset(x, y), Offset(math.min(x + 4, size.width), y), paint);
       x += 7;
     }
   }
@@ -1146,7 +1170,8 @@ class _ThreeViewPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const design = Size(120, 200);
-    final scale = math.min(size.width / design.width, size.height / design.height);
+    final scale =
+        math.min(size.width / design.width, size.height / design.height);
     canvas.save();
     canvas.translate(
       (size.width - design.width * scale) / 2,

@@ -54,7 +54,8 @@ class BlueprintBottomBar extends StatelessWidget {
                       children: [
                         const Text(
                           '一次生成',
-                          style: TextStyle(fontSize: 12.5, color: AppColors.text2),
+                          style:
+                              TextStyle(fontSize: 12.5, color: AppColors.text2),
                         ),
                         const SizedBox(width: 8),
                         SizedBox(
@@ -81,7 +82,8 @@ class BlueprintBottomBar extends StatelessWidget {
                             '集（1–50），确认后后台逐集生成',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11.5, color: AppColors.text3),
+                            style: TextStyle(
+                                fontSize: 11.5, color: AppColors.text3),
                           ),
                         ),
                       ],
@@ -121,8 +123,8 @@ class BlueprintBottomBar extends StatelessWidget {
 }
 
 class BlueprintErrorBody extends StatelessWidget {
-  const BlueprintErrorBody({
-    super.key,required this.message, required this.onRetry});
+  const BlueprintErrorBody(
+      {super.key, required this.message, required this.onRetry});
   final String message;
   final VoidCallback onRetry;
 
@@ -147,8 +149,7 @@ class BlueprintErrorBody extends StatelessWidget {
 }
 
 class BlueprintCard extends StatelessWidget {
-  const BlueprintCard({
-    super.key,required this.child});
+  const BlueprintCard({super.key, required this.child});
   final Widget child;
 
   @override
@@ -194,11 +195,14 @@ class BlueprintSectionHeader extends StatelessWidget {
           child: Text(
             title,
             style: const TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text1),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text1),
           ),
         ),
         if (hint != null)
-          Text(hint!, style: const TextStyle(fontSize: 11, color: AppColors.text3)),
+          Text(hint!,
+              style: const TextStyle(fontSize: 11, color: AppColors.text3)),
         if (onRegenerate != null)
           BlueprintHeaderAction(
             label: busy ? '正在整理…' : 'AI 重新整理',
@@ -214,8 +218,7 @@ class BlueprintSectionHeader extends StatelessWidget {
 }
 
 class BlueprintHeaderAction extends StatelessWidget {
-  const BlueprintHeaderAction({
-    super.key,required this.label, this.onTap});
+  const BlueprintHeaderAction({super.key, required this.label, this.onTap});
   final String label;
   final VoidCallback? onTap;
 
@@ -320,8 +323,8 @@ class BlueprintCoverCard extends StatelessWidget {
 }
 
 class BlueprintCoverButton extends StatelessWidget {
-  const BlueprintCoverButton({
-    super.key,required this.label, this.primary = false, this.onTap});
+  const BlueprintCoverButton(
+      {super.key, required this.label, this.primary = false, this.onTap});
 
   final String label;
   final bool primary;
@@ -354,8 +357,7 @@ class BlueprintCoverButton extends StatelessWidget {
 
 /// 海报：有真实封面展示图片，否则用风格化封面（渐变 + 书名竖排）。
 class BlueprintPoster extends StatelessWidget {
-  const BlueprintPoster({
-    super.key,required this.title, required this.cover});
+  const BlueprintPoster({super.key, required this.title, required this.cover});
 
   final String title;
   final String cover;
@@ -375,7 +377,8 @@ class BlueprintPoster extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => BlueprintStyledPoster(title: title),
+                errorBuilder: (_, __, ___) =>
+                    BlueprintStyledPoster(title: title),
               ),
       ),
     );
@@ -383,8 +386,7 @@ class BlueprintPoster extends StatelessWidget {
 }
 
 class BlueprintStyledPoster extends StatelessWidget {
-  const BlueprintStyledPoster({
-    super.key,required this.title});
+  const BlueprintStyledPoster({super.key, required this.title});
   final String title;
 
   @override
@@ -421,7 +423,15 @@ class BlueprintStyledPoster extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (final value in const [8.0, 16.0, 11.0, 22.0, 14.0, 19.0, 9.0])
+                for (final value in const [
+                  8.0,
+                  16.0,
+                  11.0,
+                  22.0,
+                  14.0,
+                  19.0,
+                  9.0
+                ])
                   Padding(
                     padding: const EdgeInsets.only(right: 2),
                     child: Container(
@@ -465,8 +475,7 @@ class BlueprintStyledPoster extends StatelessWidget {
 }
 
 class BlueprintStoryCoreBody extends StatelessWidget {
-  const BlueprintStoryCoreBody({
-    super.key,required this.story});
+  const BlueprintStoryCoreBody({super.key, required this.story});
   final BlueprintStoryCore story;
 
   @override
@@ -502,8 +511,8 @@ class BlueprintStoryCoreBody extends StatelessWidget {
               TextSpan(children: [
                 TextSpan(
                   text: '${row.$1}　',
-                  style: const TextStyle(
-                      color: AppColors.text3, fontSize: 12.5),
+                  style:
+                      const TextStyle(color: AppColors.text3, fontSize: 12.5),
                 ),
                 TextSpan(text: row.$2),
               ]),
@@ -517,8 +526,7 @@ class BlueprintStoryCoreBody extends StatelessWidget {
 }
 
 class BlueprintWorldBody extends StatelessWidget {
-  const BlueprintWorldBody({
-    super.key,required this.world});
+  const BlueprintWorldBody({super.key, required this.world});
   final BlueprintWorld world;
 
   @override
@@ -540,7 +548,8 @@ class BlueprintWorldBody extends StatelessWidget {
           BlueprintBulletText(
             rule.detail.isEmpty ? rule.name : '${rule.name}：${rule.detail}',
           ),
-        for (final constraint in world.constraints) BlueprintBulletText(constraint),
+        for (final constraint in world.constraints)
+          BlueprintBulletText(constraint),
       ],
     );
   }
@@ -588,7 +597,8 @@ class BlueprintEmptyHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Text(
         text,
-        style: const TextStyle(fontSize: 12, height: 1.7, color: AppColors.text3),
+        style:
+            const TextStyle(fontSize: 12, height: 1.7, color: AppColors.text3),
       ),
     );
   }
@@ -630,7 +640,9 @@ class BlueprintPersonCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.text1),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.text1),
             ),
             const SizedBox(height: 2),
             Text(
@@ -669,11 +681,16 @@ class BlueprintItemRow extends StatelessWidget {
         decoration: BoxDecoration(
           border: first
               ? null
-              : const Border(top: BorderSide(color: AppColors.divider, width: 0.5)),
+              : const Border(
+                  top: BorderSide(color: AppColors.divider, width: 0.5)),
         ),
         child: Row(
           children: [
-            ItemArtwork(icon: item.glyphIcon, name: item.name, size: 62),
+            ItemArtwork(
+                icon: item.glyphIcon,
+                name: item.name,
+                size: 62,
+                imageUrl: item.frontUrl),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -688,17 +705,21 @@ class BlueprintItemRow extends StatelessWidget {
                           color: AppColors.text1)),
                   const SizedBox(height: 3),
                   Text(
-                    item.desc.isEmpty ? (item.subtitle.isEmpty ? '暂无描述' : item.subtitle) : item.desc,
+                    item.desc.isEmpty
+                        ? (item.subtitle.isEmpty ? '暂无描述' : item.subtitle)
+                        : item.desc,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: AppColors.text3),
+                    style:
+                        const TextStyle(fontSize: 11.5, color: AppColors.text3),
                   ),
                   if (item.owner.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
                       child: Text(
                         '${item.owner} 持有',
-                        style: const TextStyle(fontSize: 11, color: AppColors.text3),
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.text3),
                       ),
                     ),
                 ],

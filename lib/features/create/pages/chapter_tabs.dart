@@ -267,7 +267,8 @@ class ChapterStoryboardTab extends StatelessWidget {
         ],
       );
     }
-    final status = board == null ? '' : authorStoryboardStatus(board!['status']);
+    final status =
+        board == null ? '' : authorStoryboardStatus(board!['status']);
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
       children: [
@@ -287,7 +288,8 @@ class ChapterStoryboardTab extends StatelessWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => openAuthorStoryboard(context, workId, board!),
+                  onPressed: () =>
+                      openAuthorStoryboard(context, workId, board!),
                   style: _actionStyle,
                   child: const Text('查看'),
                 ),
@@ -399,7 +401,8 @@ class ChapterMetaTab extends StatelessWidget {
     };
     final relationCharacters = [
       for (final key in meta.relationKeys)
-        if (blueprint.characterByKey(key) != null) blueprint.characterByKey(key)!,
+        if (blueprint.characterByKey(key) != null)
+          blueprint.characterByKey(key)!,
     ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
@@ -524,9 +527,7 @@ class ChapterMetaTab extends StatelessWidget {
                         TextSpan(text: '　${edge.label}'),
                       ]),
                       style: const TextStyle(
-                          fontSize: 12.5,
-                          height: 1.7,
-                          color: AppColors.text2),
+                          fontSize: 12.5, height: 1.7, color: AppColors.text2),
                     ),
                   ),
               if (editable)
@@ -568,6 +569,7 @@ class _MetaItemRow extends StatelessWidget {
               name: name,
               size: 44,
               radius: 8,
+              imageUrl: item?.frontUrl ?? '',
             ),
             const SizedBox(width: 10),
             Expanded(

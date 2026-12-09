@@ -47,6 +47,7 @@ class BlueprintImagesPanel extends ConsumerStatefulWidget {
 class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   /// 当前有效地址（已存 + 本轮新生成），键 front/side/back。
   Map<String, String> _urls = {};
+
   /// 证件照地址：三视图完成后从正面图自动裁剪。
   String _portraitUrl = '';
   Map<String, ImageViewStatus> _status = {};
@@ -105,8 +106,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
 
   Future<void> _loadStyles() async {
     try {
-      final styles =
-          await ref.read(blueprintImageServiceProvider).listStyles();
+      final styles = await ref.read(blueprintImageServiceProvider).listStyles();
       if (mounted) setState(() => _styles = styles);
     } catch (_) {
       // 画风列表拉不到不影响生图，走默认模板组。
@@ -224,10 +224,11 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   Future<void> _cropPortrait(String frontUrl) async {
     if (!_isCharacter || frontUrl.isEmpty) return;
     try {
-      final url = await ref.read(blueprintImageServiceProvider).idPhotoFromFront(
-            frontUrl,
-            slug: _entryKey.isEmpty ? _entryName : _entryKey,
-          );
+      final url =
+          await ref.read(blueprintImageServiceProvider).idPhotoFromFront(
+                frontUrl,
+                slug: _entryKey.isEmpty ? _entryName : _entryKey,
+              );
       if (mounted) setState(() => _portraitUrl = url);
     } catch (_) {
       // 证件照兜底失败：头卡仍会回落正面三视图，不提示打断。
@@ -243,6 +244,8 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
     final sid = await _resolveSessionId();
     if (sid <= 0) {
       if (mounted) {
+        // 面板内常驻提示，避免只闪一下 toast 被忽略、误以为已保存。
+        setState(() => _error = '该作品还没有资料会话，图片仅在本次打开期间显示，无法保存到资料');
         showAppToast(context, '该作品还没有资料会话，生成图暂无法保存');
       }
       return;
@@ -290,7 +293,8 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           children: [
             for (var i = 0; i < _views.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
-              Expanded(child: _ViewCell(
+              Expanded(
+                  child: _ViewCell(
                 view: _views[i],
                 url: _urls[_views[i].key] ?? '',
                 status: _busy ? _status[_views[i].key] : null,
@@ -350,7 +354,8 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           _busy
               ? '三视图串行生成中（约 1-3 分钟），正面图会作为侧/背参考锁定同一角色。'
               : '先出正面，再以正面为参考出侧面、背面；每张消耗 50 积分，完成后自动裁剪证件照，构图不满意可重新生成。',
-          style: const TextStyle(fontSize: 10.5, height: 1.5, color: AppColors.text3),
+          style: const TextStyle(
+              fontSize: 10.5, height: 1.5, color: AppColors.text3),
         ),
       ],
     );
@@ -387,9 +392,8 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
                 ),
               ),
           ],
-          onChanged: _busy
-              ? null
-              : (value) => setState(() => _styleId = value ?? 0),
+          onChanged:
+              _busy ? null : (value) => setState(() => _styleId = value ?? 0),
         ),
       ),
     );
@@ -435,7 +439,8 @@ class _ViewCell extends StatelessWidget {
             if (resolved.isNotEmpty)
               Image.network(
                 resolved,
-                fit: BoxFit.cover,
+                // contain 完整展示全身三视图，避免 cover 裁掉头脚。
+                fit: BoxFit.contain,
                 errorBuilder: (_, __, ___) => _placeholder(),
                 loadingBuilder: (context, child, progress) =>
                     progress == null ? child : _placeholder(),
@@ -599,6 +604,24 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
     }
   }
 
+  /// 侧/背小图：填满缩略位，加载失败显示占位图标。
+  Widget _galleryThumb(String url) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.network(
+        AppConfig.resolveAssetUrl(url),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(
+          color: const Color(0xFFF3F4F6),
+          child: const Center(
+            child: Icon(Icons.broken_image_outlined,
+                size: 14, color: AppColors.text3),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.of(context).size.height * 0.82;
@@ -630,8 +653,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                   Expanded(
                     child: Text(
                       '免费素材：一组三张（正/侧/背）整组选用，自动裁剪证件照，不消耗 AI 额度',
-                      style:
-                          TextStyle(fontSize: 11, color: AppColors.text3),
+                      style: TextStyle(fontSize: 11, color: AppColors.text3),
                     ),
                   ),
                 ],
@@ -649,10 +671,9 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                       style: const TextStyle(fontSize: 12.5),
                       decoration: InputDecoration(
                         hintText: '搜索素材名称',
-                        hintStyle:
-                            const TextStyle(fontSize: 12.5, color: AppColors.text3),
-                        prefixIcon:
-                            const Icon(Icons.search, size: 18),
+                        hintStyle: const TextStyle(
+                            fontSize: 12.5, color: AppColors.text3),
+                        prefixIcon: const Icon(Icons.search, size: 18),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 9),
@@ -726,18 +747,17 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                childAspectRatio: 0.75,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
+                                crossAxisCount: 2,
+                                childAspectRatio: 0.62,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
                               ),
                               itemCount: _rows.length,
                               itemBuilder: (context, index) {
                                 final asset = _rows[index];
                                 final selected = _picked?.id == asset.id;
                                 return GestureDetector(
-                                  onTap: () =>
-                                      setState(() => _picked = asset),
+                                  onTap: () => setState(() => _picked = asset),
                                   child: Container(
                                     clipBehavior: Clip.antiAlias,
                                     decoration: BoxDecoration(
@@ -750,47 +770,59 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                                       ),
                                       color: const Color(0xFFF7F7F5),
                                     ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
-                                        Row(
-                                          children: [
-                                            for (final angle in const ['front', 'side', 'back'])
-                                              Expanded(
-                                                child: SizedBox.expand(
-                                                  child: Image.network(
-                                                    AppConfig.resolveAssetUrl(
-                                                        asset.views[angle] ?? ''),
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder: (_, __, ___) =>
-                                                        const Center(
-                                                      child: Icon(Icons.broken_image_outlined,
-                                                          size: 18,
-                                                          color: AppColors.text3),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        Positioned(
-                                          left: 0,
-                                          right: 0,
-                                          bottom: 0,
+                                        Expanded(
                                           child: Container(
-                                            color:
-                                                Colors.black.withOpacity(0.45),
-                                            padding: const EdgeInsets
-                                                .symmetric(
-                                                horizontal: 5, vertical: 2),
-                                            child: Text(
-                                              asset.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  fontSize: 9.5,
-                                                  color: Colors.white),
+                                            color: const Color(0xFFF3F4F6),
+                                            padding: const EdgeInsets.all(6),
+                                            child: Image.network(
+                                              AppConfig.resolveAssetUrl(
+                                                  asset.views['front'] ?? ''),
+                                              // 正面大图完整展示（contain），全身可见不裁剪。
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (_, __, ___) =>
+                                                  const Center(
+                                                child: Icon(
+                                                    Icons.broken_image_outlined,
+                                                    size: 18,
+                                                    color: AppColors.text3),
+                                              ),
                                             ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              4, 4, 4, 0),
+                                          child: SizedBox(
+                                            height: 52,
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                    child: _galleryThumb(
+                                                        asset.views['side'] ??
+                                                            '')),
+                                                const SizedBox(width: 4),
+                                                Expanded(
+                                                    child: _galleryThumb(
+                                                        asset.views['back'] ??
+                                                            '')),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              8, 5, 8, 7),
+                                          child: Text(
+                                            asset.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color: AppColors.text1),
                                           ),
                                         ),
                                       ],
@@ -818,11 +850,10 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                       onPressed: _picked == null
                           ? null
                           : () => Navigator.of(context).pop(_picked),
-                      style:
-                          FilledButton.styleFrom(minimumSize: const Size(0, 42)),
-                      child: Text(_picked == null
-                          ? '选择一个素材'
-                          : '使用「${_picked!.name}」'),
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 42)),
+                      child: Text(
+                          _picked == null ? '选择一个素材' : '使用「${_picked!.name}」'),
                     ),
                   ),
                 ],
