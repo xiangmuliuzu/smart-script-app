@@ -141,7 +141,8 @@ class BlueprintImageService {
       '任何文字, 标题, 字母, 数字, 排版, 水印, logo, 立体书模型, 书脊, 手持的书, 模糊, 低分辨率';
 
   static final RegExp _placeholder = RegExp(r'\{\{\s*(\w+)\s*\}\}');
-  static final RegExp _emptyLabelLine = RegExp(r'[：:]\s*$');
+  static final RegExp _bareLabelSegment = RegExp(r'^[^：:]*[：:]\s*$');
+  static final RegExp _segments = RegExp(r'[^。；;]*[。；;]?');
   static final RegExp _sizeError =
       RegExp(r'size|resolution|分辨率|参数|support|invalid', caseSensitive: false);
 
@@ -244,7 +245,8 @@ class BlueprintImageService {
     return text.trim().isEmpty ? '' : text;
   }
 
-  /// 渲染 {{name}} 占位符；替换后清掉因空值只剩标签（以冒号结尾）的行，与内置拼接产物一致。
+  /// 渲染 {{name}} 占位符：正文行全部保留，只删掉因空值只剩标签（如「补充要求：」）的句子片段，
+  /// 画风与补充要求由 [_withTail] 统一追加到末尾。
   String _renderTemplate(String text, Map<String, String> vars) {
     final filled = text.replaceAllMapped(_placeholder, (match) {
       final name = match.group(1)!;
@@ -253,10 +255,32 @@ class BlueprintImageService {
     });
     return filled
         .split('\n')
-        .where((line) =>
-            line.trim().isNotEmpty &&
-            !_emptyLabelLine.hasMatch(line.trim()))
+        .map(_dropBareLabels)
+        .where((line) => line.trim().isNotEmpty)
         .join('\n');
+  }
+
+  String _dropBareLabels(String line) {
+    final out = StringBuffer();
+    for (final match in _segments.allMatches(line)) {
+      final part = match.group(0)!;
+      if (part.trim().isEmpty || !_bareLabelSegment.hasMatch(part.trim())) {
+        out.write(part);
+      }
+    }
+    return out.toString();
+  }
+
+  /// 画风与补充要求固定追加到提示词末尾；模板里若已写过同名标签则不重复追加。
+  String _withTail(String text, String style, String notes) {
+    final lines = <String>[text];
+    if (style.trim().isNotEmpty && !text.contains('整体画风')) {
+      lines.add('整体画风：${style.trim()}');
+    }
+    if (notes.trim().isNotEmpty && !text.contains('补充要求')) {
+      lines.add('补充要求：${notes.trim()}');
+    }
+    return lines.where((line) => line.trim().isNotEmpty).join('\n');
   }
 
   Map<String, String> _characterVars(
@@ -319,7 +343,8 @@ class BlueprintImageService {
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId);
     if (remote.isNotEmpty) {
-      return _renderTemplate(remote, _characterVars(character, view, style, notes));
+      final rendered = _renderTemplate(remote, _characterVars(character, view, style, notes));
+      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, notes);
     }
     final identity = [character.age, character.gender]
         .where((v) => v.trim().isNotEmpty)
@@ -359,7 +384,8 @@ class BlueprintImageService {
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId);
     if (remote.isNotEmpty) {
-      return _renderTemplate(remote, _itemVars(item, view, style, notes));
+      final rendered = _renderTemplate(remote, _itemVars(item, view, style, notes));
+      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, notes);
     }
     final withRef = viewKey != 'front';
     return [
@@ -389,13 +415,14 @@ class BlueprintImageService {
   }) {
     final remote = _templateOf('ai.image.cover');
     if (remote.isNotEmpty) {
-      return _renderTemplate(remote, <String, String>{
+      final rendered = _renderTemplate(remote, <String, String>{
         'title': title.trim().isEmpty ? '未命名作品' : title.trim(),
         'summary': summary.trim(),
         'genre': genre.trim(),
         'style': style.trim(),
         'notes': notes.trim(),
       });
+      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, notes);
     }
     return [
       '书籍封面插画（book cover illustration）：竖幅 3:4 构图，画面留有上方与下方的呼吸空间，适合叠加书名排版。',

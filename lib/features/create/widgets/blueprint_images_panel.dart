@@ -31,7 +31,7 @@ class BlueprintImagesPanel extends ConsumerStatefulWidget {
   final int workId;
   final int sessionId;
 
-  /// 整体画风文案（取资料故事核心的叙事风格，作为提示词 style 变量）。
+  /// 整体画风文案（取资料故事核心的叙事风格，渲染后追加到提示词末尾）。
   final String artStyle;
   final BlueprintCharacter? character;
   final BlueprintItem? item;
