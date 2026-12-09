@@ -4,6 +4,7 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import 'video_models.dart';
+import 'video_style_templates.dart';
 
 /// 视频模块数据层：只依赖 [ApiClient]，鉴权与统一错误由底层处理。
 class VideoRepository {
@@ -42,9 +43,28 @@ class VideoRepository {
     return _listOf(raw).map(VideoModelOption.fromJson).toList();
   }
 
-  Future<List<WorkVideoItem>> listVideos({String? keyword, String? status}) async {
+  /// 管理端维护的视频风格模板（仅启用项）；调用方失败或为空时回落内置模板。
+  Future<List<VideoStyleTemplate>> styleTemplates() async {
+    final raw = await _api.get<dynamic>(
+      ApiEndpoints.contentVideoStyleTemplates,
+      parser: (value) => value,
+    );
+    return _listOf(raw)
+        .map((row) => VideoStyleTemplate(
+              id: '${row['templateId']}',
+              name: (row['templateName'] ?? '').toString(),
+              summary: (row['summary'] ?? '').toString(),
+              prompt: (row['prompt'] ?? '').toString(),
+            ))
+        .where((item) => item.name.isNotEmpty && item.prompt.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<WorkVideoItem>> listVideos(
+      {String? keyword, String? status}) async {
     final query = <String, dynamic>{
-      if (keyword != null && keyword.trim().isNotEmpty) 'keyword': keyword.trim(),
+      if (keyword != null && keyword.trim().isNotEmpty)
+        'keyword': keyword.trim(),
       if (status != null && status.isNotEmpty && status != 'all')
         'status': status,
     };
@@ -100,15 +120,16 @@ class VideoRepository {
     String? model,
     String? prompt,
     String? title,
+    List<int>? characterIds,
   }) async {
     final data = await _api.post<Map<String, dynamic>>(
       ApiEndpoints.contentVideos,
       data: {
         'storyboardId': storyboardId,
         if (model != null && model.isNotEmpty) 'model': model,
-        if (prompt != null && prompt.trim().isNotEmpty)
-          'prompt': prompt.trim(),
+        if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim(),
         if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        if (characterIds != null) 'characterIds': characterIds,
       },
       parser: _mapParser,
     );

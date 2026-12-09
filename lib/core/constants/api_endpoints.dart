@@ -273,6 +273,9 @@ class ApiEndpoints {
   static const String contentVideoStats = '/content/videos/stats';
   /// 可选视频生成模型
   static const String contentVideoModels = '/content/videos/models';
+
+  static const String contentVideoStyleTemplates =
+      '/content/videos/style-templates';
   /// 上传本地视频（multipart: file + AppWorkVideoUploadDto 字段）
   static const String contentVideoUpload = '/content/videos/upload';
   /// 自由创作视频：只按提示词生成，不关联剧本与分镜
