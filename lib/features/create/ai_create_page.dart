@@ -55,7 +55,8 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
   final _requirementCtrl = TextEditingController();
   final _episodeCtrl = TextEditingController(text: '12');
 
-  final Set<String> _genres = <String>{};
+  /// 题材单选（与 PC 端一致：一个题材，可自定义）。
+  String _genre = '';
   String? _model;
   int? _skillId;
 
@@ -82,7 +83,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     _titleCtrl.text = draft.title;
     _ideaCtrl.text = draft.idea;
     _episodeCtrl.text = '${draft.episodes}';
-    if (draft.genre.isNotEmpty) _genres.add(draft.genre);
+    _genre = draft.genre;
   }
 
   @override
@@ -117,7 +118,7 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     return '';
   }
 
-  String get _genreText => _genres.join('、');
+  String get _genreText => _genre.trim();
 
   Future<void> _generate() async {
     if (_generating) return;
@@ -298,12 +299,8 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
               ideaController: _ideaCtrl,
               requirementController: _requirementCtrl,
               episodeController: _episodeCtrl,
-              selectedGenres: _genres,
-              onGenresChanged: (next) => setState(() {
-                _genres
-                  ..clear()
-                  ..addAll(next);
-              }),
+              selectedGenre: _genre,
+              onGenreChanged: (value) => setState(() => _genre = value),
               selectedModel: _model,
               onModelChanged: (value) => setState(() => _model = value),
               selectedSkillId: _skillId,
