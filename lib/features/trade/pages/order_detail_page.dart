@@ -572,7 +572,8 @@ class OrderDetailPage extends ConsumerWidget {
             textAlign: TextAlign.center,
           ),
         ),
-        cancel: _cancelButton(context, ref, order),
+        // 双方已签满（有合同的 paying）不可直接取消，仅免签单付款前保留取消入口（与后端 cancelOrder 门控同口径）
+        cancel: order.contractId == null ? _cancelButton(context, ref, order) : null,
       ),
     );
   }
@@ -738,13 +739,13 @@ class OrderDetailPage extends ConsumerWidget {
     }
   }
 
-  /// 取消订单（签署完成前与未付款 paying 均可发起；买卖双方任一方）
+  /// 取消订单（仅买方；合同未签满且付款前：confirmed 或无合同免签单的未付款 paying；签满后不可直接取消）
   Future<void> _cancelOrder(BuildContext context, WidgetRef ref, Order order) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
         title: const Text('取消订单'),
-        content: const Text('确定取消该订单吗？付款前可取消；买方一旦付款即不可取消且不支持退款。'),
+        content: const Text('确定取消该订单吗？仅合同签署完成前（或免签单付款前）可取消；合同签满或付款后不可取消且不支持退款，如需终止请联系平台。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dlgCtx, false), child: const Text('再想想')),
           TextButton(onPressed: () => Navigator.pop(dlgCtx, true), child: const Text('确定取消', style: TextStyle(color: AppColors.danger))),

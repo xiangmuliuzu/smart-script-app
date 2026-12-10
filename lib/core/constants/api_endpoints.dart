@@ -268,6 +268,9 @@ class ApiEndpoints {
       '/trade/promotion/$applyId/pay';
   static String tradePromotionConfirm(int applyId) =>
       '/trade/promotion/$applyId/confirm';
+  /// 测试直付：跳过支付宝沙箱，推广单直接按已付款生效
+  static String tradePromotionDirectPay(int applyId) =>
+      '/trade/promotion/$applyId/pay/direct-pay';
 
   // ===== App 视频模块（按分镜生成 / 本地上传，同一作品归入一个合集）=====
   /// 我的视频列表（不分页；query: keyword / status）
