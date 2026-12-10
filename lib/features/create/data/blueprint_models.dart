@@ -1290,6 +1290,87 @@ LedgerStateBoard parseLedgerStateBoard(String value) {
   );
 }
 
+/// 把台账里的人物合并回已确认的资料会话（生成大纲时的快照）。
+///
+/// 续写时「人物增补」只写台账主要人物，资料会话不会变：新人物因此既不在
+/// 总体人物里出现，也进不了人物档案建形象。合并规则：同名（或同 key）条目
+/// 保留会话条目（图片只存在会话里），只补空字段；台账独有的人物追加在末尾；
+/// 台账关系里两端已齐、且会话中没有的边一并补上（按无序端点去重）。
+StoryBlueprint mergeLedgerCharacters(StoryBlueprint base, WorkLedger ledger) {
+  final ledgerCharacters = parseLedgerCharacters(ledger.characters);
+  if (ledgerCharacters.isEmpty) return base;
+
+  bool sameCharacter(BlueprintCharacter a, BlueprintCharacter b) =>
+      a.key == b.key ||
+      cleanBlueprintText(a.name) == cleanBlueprintText(b.name);
+
+  String filled(String current, String fallback) =>
+      current.isNotEmpty ? current : fallback;
+
+  var changed = false;
+  final merged = <BlueprintCharacter>[];
+  for (final character in base.characters) {
+    BlueprintCharacter? match;
+    for (final candidate in ledgerCharacters) {
+      if (sameCharacter(character, candidate)) {
+        match = candidate;
+        break;
+      }
+    }
+    if (match == null) {
+      merged.add(character);
+      continue;
+    }
+    final next = character.copyWith(
+      role: filled(character.role, match.role),
+      age: filled(character.age, match.age),
+      gender: filled(character.gender, match.gender),
+      appearance: filled(character.appearance, match.appearance),
+      trait: filled(character.trait, match.trait),
+      goal: filled(character.goal, match.goal),
+      growth: filled(character.growth, match.growth),
+      secret: filled(character.secret, match.secret),
+    );
+    bool blankFilled(String current, String fallback) =>
+        current.isEmpty && fallback.isNotEmpty;
+    if (blankFilled(character.role, match.role) ||
+        blankFilled(character.age, match.age) ||
+        blankFilled(character.gender, match.gender) ||
+        blankFilled(character.appearance, match.appearance) ||
+        blankFilled(character.trait, match.trait) ||
+        blankFilled(character.goal, match.goal) ||
+        blankFilled(character.growth, match.growth) ||
+        blankFilled(character.secret, match.secret)) {
+      changed = true;
+    }
+    merged.add(next);
+  }
+  for (final ledgerCharacter in ledgerCharacters) {
+    if (merged.any((character) => sameCharacter(character, ledgerCharacter))) {
+      continue;
+    }
+    // 会话 key 可能被去重加过后缀，或台账同名条目 key 与会话条目不一致；
+    // 追加前统一用姓名派生 key（与章节资料 cast 的 key 口径一致），
+    // 保证章节页按 key 能找到这位新人物。
+    merged.add(ledgerCharacter.copyWith(
+      key: blueprintNameKey('c', ledgerCharacter.name),
+    ));
+    changed = true;
+  }
+  if (!changed && merged.length == base.characters.length) return base;
+
+  final relations = List<BlueprintRelation>.of(base.relations);
+  final seenPairs = <String>{
+    for (final relation in relations)
+      ([relation.a, relation.b]..sort()).join('|'),
+  };
+  for (final relation in parseLedgerRelations(ledger.relations, merged)) {
+    final pair = ([relation.a, relation.b]..sort()).join('|');
+    if (seenPairs.add(pair)) relations.add(relation);
+  }
+  return base.copyWith(characters: merged, relations: relations);
+}
+
 /// 台账全文 → 结构化资料（作品没有已确认资料会话时的降级还原）。
 StoryBlueprint ledgerToBlueprint(WorkLedger ledger) {
   final characters = parseLedgerCharacters(ledger.characters);

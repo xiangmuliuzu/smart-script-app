@@ -343,4 +343,91 @@ void main() {
       expect(draft.tokens, 1200);
     });
   });
+
+  group('mergeLedgerCharacters（续写增补的人物合回总体资料）', () {
+    test('台账新增人物追加到会话人物末尾，已有人物保留会话图片并补空字段', () {
+      final base = StoryBlueprint.fromJson({
+        'status': 'confirmed',
+        'characters': [
+          {
+            'key': blueprintNameKey('c', '沈默'),
+            'name': '沈默',
+            'role': '深夜电台主播',
+            'portraitUrl': '/profile/avatar/shenmo.png',
+            'threeViewUrls': {'front': '/profile/views/shenmo-front.png'},
+          },
+          {
+            // 生图后后端新建的稀疏条目：只有姓名与身份，文本字段还没回填。
+            'key': blueprintNameKey('c', '林澈'),
+            'name': '林澈',
+            'role': '女主播',
+          },
+        ],
+        'relations': <Object>[],
+      });
+      const ledger = WorkLedger(
+        characters: '沈默（28/男）：深夜电台主播｜清瘦｜执拗｜查清旧案｜从逃避到直面｜与三年前来电有关\n'
+            '林澈（26/女）：女主播｜长发｜冷静｜寻找失联的姐姐｜由疏离到信任｜匿名来电者\n'
+            '唐棠（24/女）：配角｜短发｜活泼｜协助走访｜从旁观到入局｜',
+        relations: '沈默 ↔ 唐棠：搭档',
+      );
+      final merged = mergeLedgerCharacters(base, ledger);
+
+      expect(merged.characters.length, 3);
+      final shenmo = merged.characters[0];
+      expect(shenmo.portraitUrl, '/profile/avatar/shenmo.png');
+      expect(shenmo.threeViewUrls['front'], '/profile/views/shenmo-front.png');
+      expect(shenmo.trait, '执拗');
+      final linche = merged.characters[1];
+      expect(linche.appearance, '长发');
+      expect(linche.goal, '寻找失联的姐姐');
+      final tangtang = merged.characters[2];
+      expect(tangtang.name, '唐棠');
+      expect(tangtang.key, blueprintNameKey('c', '唐棠'));
+      expect(tangtang.role, '配角');
+      // 新人物必须能被章节页按 key 命中（key 与 cast 同口径）。
+      expect(merged.characterByKey(tangtang.key), isNotNull);
+      expect(merged.relations.length, 1);
+      expect(merged.relations.single.label, '搭档');
+    });
+
+    test('台账没有人物时原样返回；重复合并不会重复追加', () {
+      final base = StoryBlueprint.fromJson({
+        'characters': [
+          {'name': '沈默', 'role': '主播'},
+        ],
+      });
+      expect(
+        mergeLedgerCharacters(base, const WorkLedger()).characters.length,
+        1,
+      );
+      const ledger = WorkLedger(characters: '沈默：主播');
+      final once = mergeLedgerCharacters(base, ledger);
+      final twice = mergeLedgerCharacters(once, ledger);
+      expect(twice.characters.length, 1);
+    });
+
+    test('本章 cast 里大纲外的新人物补进总体资料且 key 与 cast 一致', () {
+      final base = StoryBlueprint.fromJson({
+        'characters': [
+          {'name': '沈默', 'role': '主播'},
+        ],
+      });
+      final newKey = blueprintNameKey('c', '老鬼');
+      final table = ChapterMetaTable({
+        2: ChapterMeta(cast: [
+          ChapterMetaEntry(key: newKey, name: '老鬼', role: '夜班保安'),
+          const ChapterMetaEntry(name: '沈默', role: '主播'),
+        ]),
+        3: ChapterMeta(cast: [
+          const ChapterMetaEntry(name: '老鬼', role: '夜班保安'),
+          const ChapterMetaEntry(name: '白榆', role: '记者'),
+        ]),
+      });
+      final merged = mergeCastCharacters(base, table);
+      expect(merged.characters.map((c) => c.name), ['沈默', '老鬼', '白榆']);
+      expect(merged.characterByKey(newKey)?.role, '夜班保安');
+      expect(merged.characterByKey(blueprintNameKey('c', '白榆')), isNotNull);
+    });
+  });
 }

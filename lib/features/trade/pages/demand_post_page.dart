@@ -790,12 +790,15 @@ class _DemandPostPageState extends ConsumerState<DemandPostPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.lock_outline, size: 15, color: AppColors.primary),
               SizedBox(width: 4),
-              Text('最后一轮验收（自动生成，集数与金额不可修改）',
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text1)),
+              Expanded(
+                child: Text('最后一轮验收（自动生成，集数与金额不可修改）',
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text1)),
+              ),
             ],
           ),
           const SizedBox(height: 6),

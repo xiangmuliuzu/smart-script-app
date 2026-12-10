@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/config/app_config.dart';
+
 /// 证书 PDF 落盘助手。
 ///
 /// 与创作者端 [CertPanel] 一致：
@@ -201,8 +203,10 @@ class CertificateDownloadHelper {
   }) async {
     if (!_isMockCertUrl(url)) {
       try {
+        // 后端生成的正式证书是 /profile 相对路径，先按媒体口径补齐主机
+        final resolved = AppConfig.resolveAssetUrl(url);
         final resp = await _dio.get<List<int>>(
-          url,
+          resolved,
           options: Options(
             responseType: ResponseType.bytes,
             followRedirects: true,
@@ -234,30 +238,39 @@ class CertificateDownloadHelper {
         bytes[3] == 0x46; // F
   }
 
-  /// 最小可读 PDF，便于模拟器/开发环境直接落盘打开。
+  /// 本地占位 PDF（仅后端证书文件不可达兜底）：结构合法可打开。
+  /// 正式版式由后端按证书渲染（中文、印章、边框），不在端上复刻字体。
   static Uint8List buildMockCertPdf({String? certNo, String? workName}) {
-    final no = (certNo == null || certNo.isEmpty) ? 'UNKNOWN' : certNo;
-    final work = (workName == null || workName.isEmpty) ? '-' : workName;
+    String safe(String value) => value
+        .replaceAll(r'\', r'\\')
+        .replaceAll('(', r'\(')
+        .replaceAll(')', r'\)')
+        .replaceAll(RegExp(r'[^\x20-\x7E]'), '?');
+    final no = safe((certNo == null || certNo.isEmpty) ? 'UNKNOWN' : certNo);
+    final work = safe((workName == null || workName.isEmpty) ? '-' : workName);
     final stream =
         'BT /F1 18 Tf 50 720 Td (Copyright Certificate) Tj ET '
         'BT /F1 12 Tf 50 680 Td (Cert No: $no) Tj ET '
         'BT /F1 12 Tf 50 650 Td (Work: $work) Tj ET ';
-    final pdf = StringBuffer()
-      ..writeln('%PDF-1.4')
-      ..writeln('1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj')
-      ..writeln('2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj')
-      ..writeln(
-          '3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>endobj')
-      ..writeln('4 0 obj<< /Length ${stream.length} >>stream')
-      ..writeln(stream)
-      ..writeln('endstream endobj')
-      ..writeln('xref')
-      ..writeln('0 5')
-      ..writeln('0000000000 65535 f ')
-      ..writeln('trailer<< /Size 5 /Root 1 0 R >>')
-      ..writeln('startxref')
-      ..writeln('0')
-      ..writeln('%%EOF');
+    final objects = <String>[
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>\nendobj\n',
+      '4 0 obj\n<< /Length ${stream.length} >>\nstream\n$stream\nendstream\nendobj\n',
+    ];
+    // 全部 ASCII，字符数即字节数，按真实字节偏移写 xref
+    final pdf = StringBuffer('%PDF-1.4\n');
+    final offsets = <int>[];
+    for (final object in objects) {
+      offsets.add(pdf.length);
+      pdf.write(object);
+    }
+    final xrefPosition = pdf.length;
+    pdf.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
+    for (final offset in offsets) {
+      pdf.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
+    }
+    pdf.write('trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n$xrefPosition\n%%EOF');
     return Uint8List.fromList(utf8.encode(pdf.toString()));
   }
 }

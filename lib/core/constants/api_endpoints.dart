@@ -138,6 +138,9 @@ class ApiEndpoints {
   /// 生成图转存后的相对地址写回资料（characters.{key}.threeViewUrls/portraitUrl、items.{key}.imageUrl/threeViewUrls）。
   static String aiBlueprintMedia(int sessionId) =>
       '/content/ai/blueprint/$sessionId/media';
+  /// 无 AI 起稿会话作品的图片写回（后端以台账为准还原资料后合并）。
+  static String aiWorkBlueprintMedia(int workId) =>
+      '/content/ai/works/$workId/blueprint/media';
   /// AI 生图代理（后端调方舟并转存，返回 {url,arkUrl,model}；url 为 /profile 相对地址）。
   static const String aiGenerateImage = '/content/ai/generate-image';
   /// 生图画风列表（仅启用项，按 sort 排序）。

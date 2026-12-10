@@ -91,12 +91,23 @@ class CharacterPortrait extends StatelessWidget {
           children: [
             if (imageUrl.isEmpty)
               placeholder
-            else
+            else ...[
+              // 完整展示生成图：按比例 contain（cover 会把高个子立绘的头裁掉）
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [bg.top, bg.bottom],
+                  ),
+                ),
+              ),
               Image.network(
                 AppConfig.resolveAssetUrl(imageUrl),
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 errorBuilder: (_, __, ___) => placeholder,
               ),
+            ],
             if (flag != null && flag!.isNotEmpty)
               Positioned(
                 left: 6,
@@ -498,7 +509,7 @@ class RelationBoard extends StatelessWidget {
     super.key,
     required this.characters,
     required this.edges,
-    this.height = 236,
+    this.height = 280,
     this.onSelect,
     this.emptyText = '暂无人物关系，可让 AI 重新整理作品资料后再查看。',
     this.showLegend = true,
@@ -574,22 +585,38 @@ class RelationBoard extends StatelessWidget {
     );
   }
 
+  /// 边标签：放在连线中点并沿垂线错开、再向远离图心方向外推；
+  /// 两端太近的边不标，避免压到节点。
   Widget _edgeLabel(
       ({RelationNode from, RelationNode to, RelationEdge edge}) link) {
     final x = (link.from.x + link.to.x) / 2;
     final y = (link.from.y + link.to.y) / 2;
+    final dx = link.to.x - link.from.x;
+    final dy = link.to.y - link.from.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    if (length < 0.16) return const SizedBox.shrink();
+    final offsetX = length == 0 ? 0.0 : -dy / length * 10;
+    final offsetY = length == 0 ? 0.0 : dx / length * 10;
+    // 向图心外推：圆心连边的中点离圆心人物最近，最容易压字
+    final radialX = x - 0.5;
+    final radialY = y - 0.5;
+    final radialLen = math.sqrt(radialX * radialX + radialY * radialY);
+    final pushX = radialLen == 0 ? 0.0 : radialX / radialLen * 0.055;
+    final pushY = radialLen == 0 ? 0.0 : radialY / radialLen * 0.055;
+    final labelX = x + pushX;
+    final labelY = y + pushY;
     return Positioned(
       left: 0,
       right: 0,
       top: 0,
       bottom: 0,
       child: Align(
-        alignment: Alignment(x * 2 - 1, y * 2 - 1),
+        alignment: Alignment(labelX * 2 - 1, labelY * 2 - 1),
         child: IgnorePointer(
           child: Transform.translate(
-            offset: const Offset(0, -1),
+            offset: Offset(offsetX, offsetY),
             child: Container(
-              constraints: const BoxConstraints(maxWidth: 120),
+              constraints: const BoxConstraints(maxWidth: 96),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -627,12 +654,12 @@ class RelationBoard extends StatelessWidget {
                 name: node.character.name,
                 index: node.character.index,
                 gender: node.character.gender,
-                size: 46,
+                size: 40,
                 imageUrl: node.character.imageUrl,
               ),
               const SizedBox(height: 4),
               Container(
-                constraints: const BoxConstraints(maxWidth: 96),
+                constraints: const BoxConstraints(maxWidth: 78),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -649,7 +676,7 @@ class RelationBoard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style:
-                      const TextStyle(fontSize: 10.5, color: AppColors.text1),
+                      const TextStyle(fontSize: 10, color: AppColors.text1),
                 ),
               ),
             ],
@@ -680,21 +707,21 @@ class RelationBoard extends StatelessWidget {
       positions.add((x: 0.5, y: 0.5));
     } else if (count == 2) {
       positions
-        ..add((x: 0.28, y: 0.5))
-        ..add((x: 0.72, y: 0.5));
+        ..add((x: 0.24, y: 0.5))
+        ..add((x: 0.76, y: 0.5));
     } else if (count == 3) {
       positions
-        ..add((x: 0.5, y: 0.26))
-        ..add((x: 0.24, y: 0.76))
-        ..add((x: 0.76, y: 0.76));
+        ..add((x: 0.5, y: 0.24))
+        ..add((x: 0.22, y: 0.74))
+        ..add((x: 0.78, y: 0.74));
     } else {
       positions.add((x: 0.5, y: 0.5));
-      const radius = 0.34;
+      const radius = 0.37;
       for (var index = 1; index < count; index++) {
         final angle = math.pi * 2 * (index - 1) / (count - 1) - math.pi / 2;
         positions.add((
           x: 0.5 + math.cos(angle) * radius,
-          y: 0.5 + math.sin(angle) * radius * 0.82,
+          y: 0.5 + math.sin(angle) * radius * 0.9,
         ));
       }
     }

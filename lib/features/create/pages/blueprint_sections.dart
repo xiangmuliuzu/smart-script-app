@@ -621,7 +621,7 @@ class BlueprintPersonCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 100,
+        width: 108,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -629,7 +629,7 @@ class BlueprintPersonCard extends StatelessWidget {
               name: character.name,
               index: index,
               gender: character.gender,
-              width: 100,
+              width: 108,
               height: 128,
               imageUrl: character.displayImageUrl,
               flag: character.displayImageUrl.isNotEmpty ? '已生成' : 'AI 立绘',
@@ -638,6 +638,7 @@ class BlueprintPersonCard extends StatelessWidget {
             Text(
               character.name,
               maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                   fontSize: 13,
@@ -647,7 +648,7 @@ class BlueprintPersonCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               character.subtitle.isEmpty ? '身份待补充' : character.subtitle,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11, color: AppColors.text3),
             ),

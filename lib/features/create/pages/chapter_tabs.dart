@@ -507,7 +507,7 @@ class ChapterMetaTab extends StatelessWidget {
                         dash: edge.dash,
                       ),
                   ],
-                  height: 220,
+                  height: 264,
                   onSelect: (key) => _openCharacter(context, key),
                   legendLeft: '这集站在一边',
                   legendRight: '这集起了疑',

@@ -232,6 +232,60 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
     );
   }
 
+  /// 手动添加人物（非 AI 生成作品的资产入口）：填表后写回台账，
+  /// 随后人物档案可生成三视图（无会话时走按作品存图）。
+  Future<void> _addCharacter() async {
+    final blueprint = _blueprint;
+    if (blueprint == null || _saving || _workId <= 0) return;
+    final draft = await showCharacterEditSheet(
+      context,
+      const BlueprintCharacter(),
+      title: '添加人物',
+    );
+    if (draft == null || !mounted) return;
+    final name = draft.name.trim();
+    if (name.isEmpty) {
+      showAppToast(context, '人物姓名不能为空');
+      return;
+    }
+    if (blueprint.characters.any((c) => c.name.trim() == name)) {
+      showAppToast(context, '「$name」已在作品资料中，可直接点开修改');
+      return;
+    }
+    final character =
+        draft.copyWith(key: blueprintNameKey('c', name), name: name);
+    await _persist(
+      blueprint.copyWith(characters: [...blueprint.characters, character]),
+      successText: '人物已添加到作品资料，可点开生成三视图',
+    );
+  }
+
+  /// 手动添加物品：填表后写回台账，随后物品详情可生成三视图。
+  Future<void> _addItem() async {
+    final blueprint = _blueprint;
+    if (blueprint == null || _saving || _workId <= 0) return;
+    final draft = await showItemEditSheet(
+      context,
+      const BlueprintItem(),
+      title: '添加物品',
+    );
+    if (draft == null || !mounted) return;
+    final name = draft.name.trim();
+    if (name.isEmpty) {
+      showAppToast(context, '物品名称不能为空');
+      return;
+    }
+    if (blueprint.items.any((i) => i.name.trim() == name)) {
+      showAppToast(context, '「$name」已在作品资料中，可直接点开修改');
+      return;
+    }
+    final item = draft.copyWith(key: blueprintNameKey('i', name), name: name);
+    await _persist(
+      blueprint.copyWith(items: [...blueprint.items, item]),
+      successText: '物品已添加到作品资料，可点开生成三视图',
+    );
+  }
+
   Future<void> _openItem(String key) async {
     final blueprint = _blueprint;
     final item = blueprint?.itemByKey(key);
@@ -703,10 +757,10 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
               ),
               const SizedBox(height: 10),
               if (characters.isEmpty)
-                const BlueprintEmptyHint('还没有整理出人物，可让 AI 重新整理主要人物。')
+                const BlueprintEmptyHint('还没有整理出人物，可让 AI 重新整理主要人物，或手动添加。')
               else
                 SizedBox(
-                  height: 190,
+                  height: 206,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -720,6 +774,19 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                         onTap: () => _openCharacter(character.key),
                       );
                     },
+                  ),
+                ),
+              if (_workId > 0)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _addCharacter,
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+                    label: const Text('添加人物'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      textStyle: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ),
             ],
@@ -759,7 +826,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                       dash: relation.dash,
                     ),
                 ],
-                height: 236,
+                height: 280,
                 onSelect: _openCharacter,
                 emptyText: blueprint.characters.length < 2
                     ? '人物不足两位，暂无可视化的人物关系。'
@@ -781,7 +848,7 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
               ),
               const SizedBox(height: 10),
               if (blueprint.items.isEmpty)
-                const BlueprintEmptyHint('还没有整理出关键物品，可让 AI 重新整理。')
+                const BlueprintEmptyHint('还没有整理出关键物品，可让 AI 重新整理，或手动添加。')
               else
                 Column(
                   children: [
@@ -793,6 +860,19 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
                         onTap: () => _openItem(blueprint.items[index].key),
                       ),
                   ],
+                ),
+              if (_workId > 0)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _addItem,
+                    icon: const Icon(Icons.inventory_2_outlined, size: 17),
+                    label: const Text('添加物品'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      textStyle: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
                 ),
             ],
           ),

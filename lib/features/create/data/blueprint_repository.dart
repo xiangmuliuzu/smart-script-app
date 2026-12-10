@@ -206,6 +206,18 @@ class BlueprintRepository {
     }
     // 资料会话是权威来源；没有会话（旧作品 / 手工建的作品）才按台账宽松还原。
     var blueprint = session?.blueprint ?? ledgerToBlueprint(resolvedLedger);
+    if (session != null) {
+      // 有会话时也要把台账里后来增补的人物合回来：续写的人物增补只写台账，
+      // 不合并的话新人物在总体人物与人物档案里都看不到。
+      blueprint = mergeLedgerCharacters(blueprint, resolvedLedger);
+    }
+    try {
+      // AI 整理本章资料带出的新人物只存在于各章出场名单：补进总体资料，
+      // 章节页点该人物才能进档案建形象（读不到就跳过，不阻塞资料页）。
+      blueprint = mergeCastCharacters(blueprint, await chapterMeta(workId));
+    } catch (_) {
+      // 本章资料读取失败时按已有资料继续。
+    }
     final summary = (work?.summary ?? '').trim();
     if (summary.isNotEmpty && summary != blueprint.storyCore.summary) {
       blueprint = blueprint.copyWith(
