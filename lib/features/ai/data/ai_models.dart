@@ -270,7 +270,7 @@ class AiOutlineResult {
       );
 }
 
-/// 写作类型中文标签（作品资料 / 大纲 / 正文 / 润色 / 分镜）；未知类型原样返回。
+/// 写作类型中文标签；未知类型原样返回。
 String aiWriteTypeLabel(String type) {
   switch (type) {
     case 'blueprint':
@@ -283,6 +283,18 @@ String aiWriteTypeLabel(String type) {
       return 'AI 润色';
     case 'storyboard':
       return 'AI 分镜';
+    case 'chapter-draft':
+      return '章节草稿';
+    case 'chapter-summary':
+      return '章节摘要';
+    case 'chapter-review':
+      return '章节审阅';
+    case 'chapter-meta':
+      return '章节元信息';
+    case 'volume-snapshot':
+      return '分卷快照';
+    case 'script':
+      return '剧本生成';
     default:
       return type.isEmpty ? '记录' : type;
   }
@@ -301,6 +313,7 @@ class AiWriteRecord {
     this.tokensUsed = 0,
     this.status = '',
     this.createdAt = '',
+    this.workId = 0,
   });
 
   final int recordId;
@@ -316,6 +329,9 @@ class AiWriteRecord {
   final String status;
   final String createdAt;
 
+  /// 所属作品 ID：起稿记录在「确认作品资料」时回填，同一次创作的记录共享它。
+  final int workId;
+
   /// 写作类型中文标签。
   String get writeTypeLabel => aiWriteTypeLabel(writeType);
 
@@ -330,6 +346,7 @@ class AiWriteRecord {
         tokensUsed: _int(json['tokensUsed']),
         status: _text(json['status']),
         createdAt: _text(json['createdAt'] ?? json['createTime']),
+        workId: _int(json['workId']),
       );
 }
 

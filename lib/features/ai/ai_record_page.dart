@@ -19,6 +19,7 @@ import 'data/ai_providers.dart';
 ///
 /// AI 创作页生成的大纲与它之后生成的章节正文（output_content 带 [AI创作] 标记）
 /// 在这里合并成一条「AI 创作」：展开显示设定、大纲与已生成章节；
+/// 「全部」页签还会把同一作品（work_id 相同）的多次调用合并成一条创作记录；
 /// 「记录管理」下按整组勾选，删除时整组一次提交给后端。
 class AiRecordPage extends ConsumerStatefulWidget {
   const AiRecordPage({super.key});
@@ -36,6 +37,58 @@ class _Entry {
   final AiWriteRecord write;
 }
 
+/// 作品维度的合并条目：同一 work_id 的多次 AI 调用算一条创作记录。
+///
+/// 起稿记录在「确认作品资料」时回填 work_id，此后这部作品的大纲、正文、摘要、
+/// 审阅、分镜调用都带同一个 work_id，因此天然属于同一次创作。
+class _WorkGroup {
+  _WorkGroup({required this.workId, required this.title, required this.records});
+
+  final int workId;
+  final String title;
+
+  /// 组内记录，按时间倒序（第一条即最近一次调用）。
+  final List<AiWriteRecord> records;
+
+  String get id => 'work-$workId';
+
+  String get time => records.first.createdAt;
+
+  AiWriteRecord? get blueprint {
+    for (final record in records) {
+      if (record.writeType == 'blueprint') return record;
+    }
+    return null;
+  }
+
+  int get tokens => records.fold(0, (sum, r) => sum + r.tokensUsed);
+
+  /// 类型分布摘要，如「正文 6 次 · 章节摘要 4 次」。
+  String get typeSummary {
+    final counts = <String, int>{};
+    for (final record in records) {
+      final label = record.writeTypeLabel;
+      counts[label] = (counts[label] ?? 0) + 1;
+    }
+    return counts.entries.map((e) => '${e.key} ${e.value} 次').join(' · ');
+  }
+}
+
+/// 标题兜底：从「《作品名》第 N 章」这类记录标题里取作品名。
+String _workTitleFromRecords(List<AiWriteRecord> records) {
+  for (final record in records) {
+    if (record.writeType == 'blueprint') {
+      final title = record.title.replaceAll(RegExp(r'^\[起稿\]《|》$'), '');
+      if (title.isNotEmpty) return title;
+    }
+  }
+  for (final record in records) {
+    final match = RegExp(r'《(.+?)》').firstMatch(record.title);
+    if (match != null) return match.group(1)!.trim();
+  }
+  return records.first.title;
+}
+
 class _AiRecordPageState extends ConsumerState<AiRecordPage> {
   static const _pageSize = 20;
   static const _loadMoreTriggerExtent = 160.0;
@@ -45,6 +98,10 @@ class _AiRecordPageState extends ConsumerState<AiRecordPage> {
   List<AiWriteRecord> _write = [];
   List<AiCreateSession> _sessions = const [];
   List<AiWriteRecord> _standalone = const [];
+
+  /// 「全部」页签的作品合并条目与其未合并记录。
+  List<_WorkGroup> _workGroups = const [];
+  List<AiWriteRecord> _ungrouped = const [];
   String _filter = 'all';
 
   int _page = 0;
@@ -81,8 +138,33 @@ class _AiRecordPageState extends ConsumerState<AiRecordPage> {
         for (final r in s.records) r.recordId,
     };
     _sessions = sessions;
-    _standalone =
+    final standalone =
         _write.where((r) => !sessionRecordIds.contains(r.recordId)).toList();
+    _standalone = standalone;
+
+    final byWork = <int, List<AiWriteRecord>>{};
+    for (final record in standalone) {
+      if (record.workId > 0) {
+        byWork.putIfAbsent(record.workId, () => []).add(record);
+      }
+    }
+    final groups = <_WorkGroup>[];
+    final groupedIds = <int>{};
+    for (final entry in byWork.entries) {
+      if (entry.value.length < 2) continue;
+      final records = [...entry.value]
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      groups.add(_WorkGroup(
+        workId: entry.key,
+        title: _workTitleFromRecords(records),
+        records: records,
+      ));
+      groupedIds.addAll(records.map((r) => r.recordId));
+    }
+    groups.sort((a, b) => b.time.compareTo(a.time));
+    _workGroups = groups;
+    _ungrouped =
+        standalone.where((r) => !groupedIds.contains(r.recordId)).toList();
   }
 
   void _onScroll() {
@@ -169,34 +251,54 @@ class _AiRecordPageState extends ConsumerState<AiRecordPage> {
 
   /// 列表条目：一次 AI 创作合并成一条，其余记录各自一条。
   ///
-  /// 合并条目按大纲记录参与类型筛选（大纲生成 = AI 剧本）。
+  /// 合并条目按大纲记录参与类型筛选（大纲生成 = AI 剧本）；
+  /// 作品维度的合并只在「全部」页签生效，按类型筛选时仍逐条展示。
   List<Object> get _visible {
-    final sessions =
-        _sessions.where((s) => _filter == 'all' || _filter == 'outline');
+    if (_filter == 'all') {
+      final all = <Object>[
+        ..._sessions,
+        ..._workGroups,
+        for (final r in _ungrouped)
+          _Entry(
+            time: r.createdAt,
+            kind: r.writeType.isEmpty ? 'write' : r.writeType,
+            write: r,
+          ),
+      ];
+      all.sort((a, b) => _timeOf(b).compareTo(_timeOf(a)));
+      return all;
+    }
+    final sessions = _sessions.where((s) => _filter == 'outline');
     final standalone = _standalone
-        .where((r) => _filter == 'all' || r.writeType == _filter)
+        .where((r) => r.writeType == _filter)
         .map((r) => _Entry(
               time: r.createdAt,
               kind: r.writeType.isEmpty ? 'write' : r.writeType,
               write: r,
             ));
     final all = <Object>[...sessions, ...standalone];
-    all.sort((a, b) {
-      final ta = a is AiCreateSession ? a.createdAt : (a as _Entry).time;
-      final tb = b is AiCreateSession ? b.createdAt : (b as _Entry).time;
-      return tb.compareTo(ta);
-    });
+    all.sort((a, b) => _timeOf(b).compareTo(_timeOf(a)));
     return all;
   }
+
+  String _timeOf(Object item) => item is AiCreateSession
+      ? item.createdAt
+      : item is _WorkGroup
+          ? item.time
+          : (item as _Entry).time;
 
   /// 记录管理：按组勾选。单条记录是一个只有自己的「组」。
   String _groupIdOf(Object item) => item is AiCreateSession
       ? item.id
-      : 'record-${(item as _Entry).write.recordId}';
+      : item is _WorkGroup
+          ? item.id
+          : 'record-${(item as _Entry).write.recordId}';
 
   List<int> _recordIdsOf(Object item) => item is AiCreateSession
       ? item.records.map((r) => r.recordId).toList()
-      : [(item as _Entry).write.recordId];
+      : item is _WorkGroup
+          ? item.records.map((r) => r.recordId).toList()
+          : [(item as _Entry).write.recordId];
 
   bool _isAllPicked(List<Object> visible) =>
       visible.isNotEmpty &&
@@ -449,12 +551,17 @@ class _AiRecordPageState extends ConsumerState<AiRecordPage> {
                               session: item,
                               onContinue: _continueSession,
                             )
-                          : (item as _Entry).write.writeType == 'blueprint'
-                              ? _BlueprintRecordCard(
-                                  record: item.write,
-                                  onConfirm: _openBlueprintRecord,
+                          : item is _WorkGroup
+                              ? _WorkGroupCard(
+                                  group: item,
+                                  onOpenBlueprint: _openBlueprintRecord,
                                 )
-                              : _RecordCard(record: item.write);
+                              : (item as _Entry).write.writeType == 'blueprint'
+                                  ? _BlueprintRecordCard(
+                                      record: item.write,
+                                      onConfirm: _openBlueprintRecord,
+                                    )
+                                  : _RecordCard(record: item.write);
                       if (!_managing) return content;
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -891,6 +998,111 @@ class _SessionTypeTag extends StatelessWidget {
           color: AppColors.primaryTint, borderRadius: BorderRadius.circular(4)),
       child: const Text('AI 创作',
           style: TextStyle(fontSize: 11, color: AppColors.text1)),
+    );
+  }
+}
+
+/// 作品合并卡片：一次创作的 N 次 AI 调用，展开看每次调用的输入输出。
+class _WorkGroupCard extends StatelessWidget {
+  const _WorkGroupCard({required this.group, required this.onOpenBlueprint});
+
+  final _WorkGroup group;
+  final ValueChanged<AiWriteRecord> onOpenBlueprint;
+
+  @override
+  Widget build(BuildContext context) {
+    final blueprint = group.blueprint;
+    final parsed = blueprint == null ? null : parseBlueprintRecord(blueprint);
+    final confirmed =
+        parsed != null && parsed.isConfirmed && parsed.workId > 0;
+    final title = group.title.isEmpty ? '未命名作品' : group.title;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.r),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: ValueKey('work-group-${group.workId}'),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+          title: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.text1),
+          ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text('一次创作',
+                      style: TextStyle(fontSize: 11, color: AppColors.text1)),
+                ),
+                const SizedBox(width: 8),
+                Text('${group.records.length} 次调用',
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.text3)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    group.time,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.text3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Section(label: '调用构成', value: group.typeSummary),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+            for (final record in group.records) _RecordCard(record: record),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                children: [
+                  if (group.tokens > 0)
+                    Text('消耗 ${group.tokens} token',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.text3)),
+                  const Spacer(),
+                  if (blueprint != null)
+                    TextButton(
+                      onPressed: () => onOpenBlueprint(blueprint),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.text1,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(confirmed ? '查看作品资料' : '去确认作品资料'),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

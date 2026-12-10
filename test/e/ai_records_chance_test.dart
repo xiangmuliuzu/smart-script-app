@@ -84,7 +84,7 @@ const _writeRecords = [
   ),
 ];
 
-/// 可控假仓库：实现 writeRecords（支持真实分页断言）。
+/// 可控假仓库：实现 writeRecords（支持真实分页断言）与批量删除。
 class _FakeRecordsRepo implements AiRepository {
   _FakeRecordsRepo({
     this.records = const [],
@@ -94,6 +94,7 @@ class _FakeRecordsRepo implements AiRepository {
   final List<AiWriteRecord> records;
   final bool fail;
   final List<(int page, int pageSize)> calls = [];
+  final List<List<int>> deletedBatches = [];
 
   @override
   Future<AiPageResult<AiWriteRecord>> writeRecords({
@@ -114,9 +115,64 @@ class _FakeRecordsRepo implements AiRepository {
   }
 
   @override
+  Future<int> deleteWriteRecords(List<int> recordIds) async {
+    deletedBatches.add(List<int>.of(recordIds));
+    records.removeWhere((r) => recordIds.contains(r.recordId));
+    return recordIds.length;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnimplementedError(invocation.memberName.toString());
 }
+
+/// 同一作品（work_id=216）的三次调用 + 一条无作品归属的润色记录。
+List<AiWriteRecord> _oneWorkCreation() => [
+      AiWriteRecord(
+        recordId: 1899,
+        title: '《深夜便利店的第七位客人》第2章',
+        writeType: 'chapter-meta',
+        inputPrompt: '提取第2章元信息',
+        outputContent: '{"roles":["林深"]}',
+        workId: 216,
+        tokensUsed: 300,
+        status: 'success',
+        createdAt: '2026-12-10 11:53:10',
+      ),
+      AiWriteRecord(
+        recordId: 1892,
+        title: '第2集：账册与火',
+        writeType: 'chapter-summary',
+        inputPrompt: '生成本集简介',
+        outputContent: '老人留下的账册牵出旧案。',
+        workId: 216,
+        tokensUsed: 200,
+        status: 'success',
+        createdAt: '2026-12-10 11:53:06',
+      ),
+      AiWriteRecord(
+        recordId: 1888,
+        title: '[起稿]《深夜便利店的第七位客人》',
+        writeType: 'blueprint',
+        inputPrompt: '灵感：深夜便利店与穿门老人',
+        outputContent:
+            '{"status":"confirmed","workId":216,"storySummary":"每晚十点，老人推门而来。"}',
+        workId: 216,
+        tokensUsed: 1500,
+        status: 'confirmed',
+        createdAt: '2026-12-10 11:50:31',
+      ),
+      AiWriteRecord(
+        recordId: 900,
+        title: '润色一段对话',
+        writeType: 'polish',
+        inputPrompt: '他很生气地走了。',
+        outputContent: '他攥紧拳头，转身离去。',
+        tokensUsed: 120,
+        status: 'success',
+        createdAt: '2026-12-10 10:00:00',
+      ),
+    ];
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -436,6 +492,84 @@ void main() {
       await tester.tap(firstCheckbox);
       await tester.pumpAndSettle();
       expect(find.text('删除所选 1'), findsOneWidget);
+    });
+
+    testWidgets('「全部」按 work_id 合并：同一作品的多次调用算一条创作记录',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final fake = _FakeRecordsRepo(records: _oneWorkCreation());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [aiRepositoryProvider.overrideWithValue(fake)],
+          child: const MaterialApp(home: AiRecordPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 三条 work_id=216 的记录合成一条，成员标题折叠时不出现
+      expect(find.text('一次创作'), findsOneWidget);
+      expect(find.text('3 次调用'), findsOneWidget);
+      expect(find.text('《深夜便利店的第七位客人》第2章'), findsNothing);
+      expect(find.text('第2集：账册与火'), findsNothing);
+      // 无作品归属的润色记录仍按单条展示
+      expect(find.text('润色一段对话'), findsOneWidget);
+
+      // 展开合并条目：调用构成 + 每次调用的标题 + 作品资料入口
+      await tester.tap(find.text('深夜便利店的第七位客人'));
+      await tester.pumpAndSettle();
+      expect(find.text('调用构成'), findsOneWidget);
+      expect(find.text('章节元信息 1 次 · 章节摘要 1 次 · 作品资料 1 次'),
+          findsOneWidget);
+      expect(find.text('《深夜便利店的第七位客人》第2章'), findsOneWidget);
+      expect(find.text('第2集：账册与火'), findsOneWidget);
+      expect(find.text('查看作品资料'), findsOneWidget);
+      expect(find.text('消耗 2000 token'), findsOneWidget);
+
+      // 按类型筛选时不再合并，逐条展示原始记录
+      await tester.tap(find.text('AI 润色').first);
+      await tester.pumpAndSettle();
+      expect(find.text('一次创作'), findsNothing);
+      expect(find.text('润色一段对话'), findsOneWidget);
+    });
+
+    testWidgets('记录管理：勾选作品合并条目即整组删除全部成员记录',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final fake = _FakeRecordsRepo(records: _oneWorkCreation());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [aiRepositoryProvider.overrideWithValue(fake)],
+          child: const MaterialApp(home: AiRecordPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('记录管理'));
+      await tester.pumpAndSettle();
+
+      // 第一项是作品合并条目，勾选后计数仍按「项」，删除条数按成员记录数
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+      expect(find.text('删除所选 1'), findsOneWidget);
+
+      await tester.tap(find.text('删除所选 1'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('删除选中的 1 项记录（共 3 条）'), findsOneWidget);
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+
+      expect(fake.deletedBatches, [
+        [1899, 1892, 1888]
+      ]);
+      expect(find.text('已删除 3 条记录'), findsOneWidget);
+      expect(find.text('一次创作'), findsNothing);
+      expect(find.text('润色一段对话'), findsOneWidget);
     });
   });
 }
