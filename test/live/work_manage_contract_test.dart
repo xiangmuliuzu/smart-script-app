@@ -31,7 +31,6 @@ import 'package:script_app/core/network/api_exception.dart';
 import 'package:script_app/core/providers/app_providers.dart';
 import 'package:script_app/core/storage/secure_token_storage.dart';
 import 'package:script_app/core/storage/token_storage.dart';
-import 'package:script_app/features/bookstore/data/content_repository.dart';
 import 'package:script_app/features/create/data/create_repository.dart';
 
 final String kBase =
@@ -57,12 +56,11 @@ String _randPhone() {
   return '138${n.toString().padLeft(8, '0')}';
 }
 
-/// 一次联调会话：创作仓库（本次新增）与书城仓库（取真实分类）。
+/// 一次联调会话：创作仓库（本次新增）。
 class _Session {
-  _Session(this.create, this.content);
+  _Session(this.create);
 
   final CreateRepository create;
-  final ContentRepository content;
 }
 
 /// 注册随机账号并返回已注入 Bearer 的仓库（会话已写入本地存储供拦截器使用）。
@@ -86,21 +84,13 @@ Future<_Session> _loggedIn() async {
 
     user: session.user.toJson(),
   );
-  return _Session(CreateRepository(graph.apiClient), ContentRepository(graph.apiClient));
-}
-
-/// 取一个真实存在的顶级分类 ID（category_id 落库为 NOT NULL，必须真实有效）。
-Future<int> _firstCategoryId(ContentRepository content) async {
-  final categories = await content.listCategories(parentId: 0);
-  expect(categories, isNotEmpty, reason: '库中无顶级分类，无法创建作品');
-  return categories.first.categoryId;
+  return _Session(CreateRepository(graph.apiClient));
 }
 
 /// 创建一个联调作品，并登记结束时删除（已删除时忽略 404）。
 Future<int> _createDisposableWork(_Session s, {String prefix = '联调'}) async {
   final workId = await s.create.createWork(
     title: '$prefix${DateTime.now().millisecondsSinceEpoch}',
-    categoryId: await _firstCategoryId(s.content),
   );
   addTearDown(() async {
     try {
@@ -140,7 +130,7 @@ void main() {
     final guestFile = File('${dir.path}${Platform.pathSeparator}live_guest.txt')
       ..writeAsStringSync('guest');
     await expectLater(
-        guest.createWork(title: '联调未登录', categoryId: 1), throwsA(_code(401)));
+        guest.createWork(title: '联调未登录'), throwsA(_code(401)));
     await expectLater(guest.updateWork(1, title: '联调未登录'), throwsA(_code(401)));
     await expectLater(guest.deleteWork(1, code: kSmsCode), throwsA(_code(401)));
     await expectLater(guest.listVersions(1), throwsA(_code(401)));
@@ -158,17 +148,13 @@ void main() {
 
   test('创作：必填校验 → 更新 → 删除（逻辑删除）', () async {
     final s = await _loggedIn();
-    final categoryId = await _firstCategoryId(s.content);
 
     // title 缺失 / 空串按 400 拒绝。
-    await expectLater(s.create.createWork(title: '', categoryId: categoryId), throwsA(_code(400)));
-    // category_id 非正整数按 400 拒绝（该列 NOT NULL，不编造默认分类）。
-    await expectLater(s.create.createWork(title: '联调缺分类', categoryId: 0), throwsA(_code(400)));
+    await expectLater(s.create.createWork(title: ''), throwsA(_code(400)));
 
     final title = '联调草稿${DateTime.now().millisecondsSinceEpoch}';
     final workId = await s.create.createWork(
       title: title,
-      categoryId: categoryId,
       description: '联调简介',
       price: 1.5,
     );
