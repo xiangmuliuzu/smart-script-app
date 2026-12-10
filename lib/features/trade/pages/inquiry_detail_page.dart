@@ -464,48 +464,62 @@ class _InquiryDetailPageState extends ConsumerState<InquiryDetailPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              IconButton.outlined(
+              if (canRespond) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _operating ? null : _rejectInquiry,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          foregroundColor: AppColors.danger,
+                          side: const BorderSide(color: AppColors.danger),
+                          shape: shape,
+                        ),
+                        child: const Text('拒绝'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _operating ? null : _acceptInquiry,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: shape,
+                        ),
+                        child: const Text('接受'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              // 聊天入口通栏大按钮（居中、整行可点）：可用时主色，未解锁时灰态带说明文案
+              FilledButton.icon(
                 onPressed: canChat && !_operating ? _startChat : null,
-                tooltip: chatLabel,
-                icon: Icon(Icons.chat_bubble_outline, semanticLabel: chatLabel),
-                style: IconButton.styleFrom(
-                  fixedSize: const Size.square(48),
-                  foregroundColor: AppColors.text1,
-                  backgroundColor: AppColors.primaryTint,
-                  disabledForegroundColor: AppColors.text3,
+                icon: Icon(
+                  Icons.chat_bubble_outline,
+                  size: 20,
+                  semanticLabel: chatLabel,
+                ),
+                label: Text(
+                  chatLabel,
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 52),
+                  backgroundColor: AppColors.primary,
                   disabledBackgroundColor: AppColors.fill,
-                  side: const BorderSide(color: AppColors.divider),
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor: AppColors.text3,
                   shape: shape,
                 ),
               ),
-              if (canRespond) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _operating ? null : _rejectInquiry,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      foregroundColor: AppColors.danger,
-                      side: const BorderSide(color: AppColors.danger),
-                      shape: shape,
-                    ),
-                    child: const Text('拒绝'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _operating ? null : _acceptInquiry,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      shape: shape,
-                    ),
-                    child: const Text('接受'),
-                  ),
-                ),
-              ],
             ],
           ),
         ),

@@ -797,7 +797,36 @@ class BlueprintImageService {
     if (sessionId <= 0) throw ApiException('缺少作品资料会话，无法保存生成图');
     await _api.put<Map<String, dynamic>>(
       ApiEndpoints.aiBlueprintMedia(sessionId),
-      data: <String, dynamic>{
+      data: _characterMediaBody(key, name, role, threeViewUrls, portraitUrl),
+      parser: _mapParser,
+    );
+  }
+
+  /// 无 AI 起稿会话作品的人物图片写回（后端以台账为准还原资料后合并）。
+  Future<void> saveCharacterMediaForWork(
+    int workId, {
+    required String key,
+    required String name,
+    required String role,
+    required Map<String, String> threeViewUrls,
+    String portraitUrl = '',
+  }) async {
+    if (workId <= 0) throw ApiException('缺少作品，无法保存生成图');
+    await _api.put<Map<String, dynamic>>(
+      ApiEndpoints.aiWorkBlueprintMedia(workId),
+      data: _characterMediaBody(key, name, role, threeViewUrls, portraitUrl),
+      parser: _mapParser,
+    );
+  }
+
+  static Map<String, dynamic> _characterMediaBody(
+    String key,
+    String name,
+    String role,
+    Map<String, String> threeViewUrls,
+    String portraitUrl,
+  ) =>
+      <String, dynamic>{
         'characters': <String, dynamic>{
           key: <String, dynamic>{
             'name': name,
@@ -806,10 +835,7 @@ class BlueprintImageService {
             if (portraitUrl.isNotEmpty) 'portraitUrl': portraitUrl,
           },
         },
-      },
-      parser: _mapParser,
-    );
-  }
+      };
 
   /// 物品图片写回资料：imageUrl 取主视图，threeViewUrls 为 {front, side, back}。
   Future<void> saveItemMedia(
@@ -821,7 +847,32 @@ class BlueprintImageService {
     if (sessionId <= 0) throw ApiException('缺少作品资料会话，无法保存生成图');
     await _api.put<Map<String, dynamic>>(
       ApiEndpoints.aiBlueprintMedia(sessionId),
-      data: <String, dynamic>{
+      data: _itemMediaBody(key, name, threeViewUrls),
+      parser: _mapParser,
+    );
+  }
+
+  /// 无 AI 起稿会话作品的物品图片写回。
+  Future<void> saveItemMediaForWork(
+    int workId, {
+    required String key,
+    required String name,
+    required Map<String, String> threeViewUrls,
+  }) async {
+    if (workId <= 0) throw ApiException('缺少作品，无法保存生成图');
+    await _api.put<Map<String, dynamic>>(
+      ApiEndpoints.aiWorkBlueprintMedia(workId),
+      data: _itemMediaBody(key, name, threeViewUrls),
+      parser: _mapParser,
+    );
+  }
+
+  static Map<String, dynamic> _itemMediaBody(
+    String key,
+    String name,
+    Map<String, String> threeViewUrls,
+  ) =>
+      <String, dynamic>{
         'items': <String, dynamic>{
           key: <String, dynamic>{
             'name': name,
@@ -829,10 +880,7 @@ class BlueprintImageService {
             'threeViewUrls': threeViewUrls,
           },
         },
-      },
-      parser: _mapParser,
-    );
-  }
+      };
 
   // ================================================================
   // 内部

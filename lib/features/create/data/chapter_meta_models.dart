@@ -296,3 +296,39 @@ class ChapterDraftResult {
     );
   }
 }
+
+/// 把各章出场名单里、作品级资料还没有的人物补进资料（只补人，不动已有条目）。
+///
+/// AI 整理本章资料时可能带出大纲之外的新人物：这类人物只存在于本章 cast，
+/// 总体人物里看不到，章节页点进去也找不到档案、建不了形象。补进来后统一走
+/// 人物档案（三视图生图回写会话时后端按 key/姓名新建条目，文本随后由台账合并补齐）。
+StoryBlueprint mergeCastCharacters(
+  StoryBlueprint base,
+  ChapterMetaTable table,
+) {
+  final knownKeys = <String>{for (final c in base.characters) c.key};
+  final knownNames = <String>{
+    for (final c in base.characters) cleanBlueprintText(c.name),
+  };
+  final added = <BlueprintCharacter>[];
+  final chapterNos = table.byChapter.keys.toList()..sort();
+  for (final chapterNo in chapterNos) {
+    for (final entry in table.of(chapterNo).cast) {
+      final name = cleanBlueprintText(entry.name);
+      if (name.isEmpty) continue;
+      final key = entry.key.isNotEmpty
+          ? entry.key
+          : blueprintNameKey('c', name);
+      if (knownKeys.contains(key) || knownNames.contains(name)) continue;
+      knownKeys.add(key);
+      knownNames.add(name);
+      added.add(BlueprintCharacter(
+        key: key,
+        name: name,
+        role: cleanBlueprintText(entry.role),
+      ));
+    }
+  }
+  if (added.isEmpty) return base;
+  return base.copyWith(characters: [...base.characters, ...added]);
+}

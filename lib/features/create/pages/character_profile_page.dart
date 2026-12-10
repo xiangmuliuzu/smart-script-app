@@ -518,17 +518,20 @@ class _HeadPortrait extends StatelessWidget {
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Image.network(
-        AppConfig.resolveAssetUrl(raw),
-        width: 96,
-        height: 120,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => CharacterPortrait(
-          name: character.name,
-          index: index,
-          gender: character.gender,
+      child: ColoredBox(
+        color: AppColors.fill,
+        child: Image.network(
+          AppConfig.resolveAssetUrl(raw),
           width: 96,
           height: 120,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => CharacterPortrait(
+            name: character.name,
+            index: index,
+            gender: character.gender,
+            width: 96,
+            height: 120,
+          ),
         ),
       ),
     );

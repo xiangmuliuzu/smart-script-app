@@ -263,32 +263,57 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
       return;
     }
     final sid = await _resolveSessionId();
-    if (sid <= 0) {
-      if (mounted) {
-        // 面板内常驻提示，避免只闪一下 toast 被忽略、误以为已保存。
-        setState(() => _error = '该作品还没有资料会话，图片仅在本次打开期间显示，无法保存到资料');
-        showAppToast(context, '该作品还没有资料会话，生成图暂无法保存');
-      }
-      return;
-    }
     final service = ref.read(blueprintImageServiceProvider);
     try {
       if (_isCharacter) {
-        await service.saveCharacterMedia(
-          sid,
-          key: _entryKey,
-          name: widget.character!.name,
-          role: widget.character!.role,
-          threeViewUrls: Map<String, String>.from(_urls),
-          portraitUrl: _portraitUrl,
-        );
+        if (sid > 0) {
+          await service.saveCharacterMedia(
+            sid,
+            key: _entryKey,
+            name: widget.character!.name,
+            role: widget.character!.role,
+            threeViewUrls: Map<String, String>.from(_urls),
+            portraitUrl: _portraitUrl,
+          );
+        } else if (widget.workId > 0) {
+          // 没有 AI 起稿会话的作品：后端以台账为准还原资料后合并图片
+          await service.saveCharacterMediaForWork(
+            widget.workId,
+            key: _entryKey,
+            name: widget.character!.name,
+            role: widget.character!.role,
+            threeViewUrls: Map<String, String>.from(_urls),
+            portraitUrl: _portraitUrl,
+          );
+        } else {
+          if (mounted) {
+            setState(() =>
+                _error = '图片仅在本次打开期间显示，无法保存到资料');
+          }
+          return;
+        }
       } else {
-        await service.saveItemMedia(
-          sid,
-          key: _entryKey,
-          name: widget.item!.name,
-          threeViewUrls: Map<String, String>.from(_urls),
-        );
+        if (sid > 0) {
+          await service.saveItemMedia(
+            sid,
+            key: _entryKey,
+            name: widget.item!.name,
+            threeViewUrls: Map<String, String>.from(_urls),
+          );
+        } else if (widget.workId > 0) {
+          await service.saveItemMediaForWork(
+            widget.workId,
+            key: _entryKey,
+            name: widget.item!.name,
+            threeViewUrls: Map<String, String>.from(_urls),
+          );
+        } else {
+          if (mounted) {
+            setState(() =>
+                _error = '图片仅在本次打开期间显示，无法保存到资料');
+          }
+          return;
+        }
       }
       widget.onSaved?.call();
       if (mounted) showAppToast(context, '生成图已保存到作品资料');

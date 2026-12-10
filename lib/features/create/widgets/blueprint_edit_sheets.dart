@@ -322,10 +322,11 @@ Future<BlueprintCharacter?> showCharacterEditSheet(
   BuildContext context,
   BlueprintCharacter character, {
   bool enabled = true,
+  String title = '编辑人物',
 }) async {
   final result = await showBlueprintFieldsSheet(
     context,
-    title: '编辑人物',
+    title: title,
     subtitle: '人物信息会进入创作台账，写作时作为上下文',
     enabled: enabled,
     fields: [
@@ -372,10 +373,11 @@ Future<BlueprintItem?> showItemEditSheet(
   BuildContext context,
   BlueprintItem item, {
   bool enabled = true,
+  String title = '编辑物品',
 }) async {
   final result = await showBlueprintFieldsSheet(
     context,
-    title: '编辑物品',
+    title: title,
     subtitle: '物品会进入创作台账，后续章节持续维护它的状态',
     enabled: enabled,
     fields: [

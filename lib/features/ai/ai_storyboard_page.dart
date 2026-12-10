@@ -15,6 +15,7 @@ import '../create/data/author_work_models.dart';
 import '../create/data/author_work_providers.dart';
 import '../create/widgets/author_work_picker.dart';
 import '../bookstore/data/content_providers.dart';
+import '../bookstore/pages/work_storyboard_page.dart';
 import '../../shared/widgets/common_views.dart';
 
 /// AI 分镜页（E 模块）：把剧本拆成可直接出售的分镜脚本。
@@ -531,10 +532,9 @@ class _ResultCard extends StatelessWidget {
               color: AppColors.fill,
               borderRadius: BorderRadius.circular(AppRadius.rSmall),
             ),
-            child: SelectableText(
-              result.content.isEmpty ? '暂无内容' : result.content,
-              style: const TextStyle(
-                  fontSize: 14, height: 1.6, color: AppColors.text2),
+            child: StoryboardShotList(
+              content: result.content.isEmpty ? '暂无内容' : result.content,
+              textStyle: const TextStyle(fontSize: 14, height: 1.6),
             ),
           ),
           const SizedBox(height: 12),

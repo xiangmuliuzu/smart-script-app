@@ -16,6 +16,278 @@ String _accessLabel(Map<String, dynamic> item) {
   return item['trialEnabled'] == true ? '可试读' : '可阅读';
 }
 
+/// 一镜的结构化展示：一行镜头拆成镜号、景别/运镜（meta）、标注字段与正文。
+class StoryboardShot {
+  const StoryboardShot({
+    required this.no,
+    this.meta = '',
+    this.fields = const [],
+    this.body = '',
+  });
+
+  final int no;
+  final String meta;
+  final List<({String label, String value})> fields;
+  final String body;
+}
+
+final RegExp _shotMetaWords = RegExp(
+    r'特写|近景|中景|全景|远景|大特写|超远景|主观镜头|过肩镜头|航拍|跟拍|固定机位|手持镜头|推镜|拉镜|摇镜|移镜|俯拍|仰拍|平视|镜头');
+
+final RegExp _shotFieldLine = RegExp(
+    r'^(画面|景别|运镜|镜头运动|拍摄手法|台词|对白|旁白|画外音|时长|音效|音乐|人物|角色|地点|场景|动作|表情|光线|色调|构图)\s*[：:]\s*(.*)$');
+
+/// 镜号行：镜头N / 第N镜 / 【N】，或 PC 分镜行首数字（带标点，或数字后跟「｜」段）。
+({int no, String rest})? _shotHeader(String line) {
+  final patterns = <RegExp>[
+    RegExp(r'^(?:镜头|镜号|shot)\s*0*(\d{1,4})\s*(?:[.、:：．·\-—]\s*)?(.*)$',
+        caseSensitive: false),
+    RegExp(r'^第\s*0*(\d{1,4})\s*镜\s*(?:[.、:：．·\-—]\s*)?(.*)$'),
+    RegExp(r'^[【\[]\s*0*(\d{1,4})\s*[】\]]\s*(.*)$'),
+    RegExp(r'^0*(\d{1,4})\s*[.、:：]\s*(.*)$'),
+    RegExp(r'^0*(\d{1,4})\s+(.*[｜|].*)$'),
+  ];
+  for (final pattern in patterns) {
+    final match = pattern.firstMatch(line);
+    if (match != null) {
+      final no = int.tryParse(match.group(1) ?? '');
+      if (no != null) return (no: no, rest: (match.group(2) ?? '').trim());
+    }
+  }
+  return null;
+}
+
+/// 把分镜正文拆成逐镜：兼容四种写法——「镜头N」分段、字段行（画面：/台词：…）、
+/// PC 的「镜号. 景别｜画面｜台词」单行格式，以及无标注的普通段落（归入镜头正文）。
+/// 拆不出两镜以上时由展示组件回退为整段原文（旧分镜不受影响）。
+({List<String> intro, List<StoryboardShot> shots}) parseStoryboardShots(
+    String content) {
+  final intro = <String>[];
+  final shots = <StoryboardShot>[];
+  int? currentNo;
+  var meta = '';
+  final fields = <({String label, String value})>[];
+  final body = StringBuffer();
+
+  void appendBody(String text) {
+    if (text.isEmpty) return;
+    if (body.isNotEmpty) body.write('\n');
+    body.write(text);
+  }
+
+  void appendLine(String text) {
+    if (fields.isNotEmpty) {
+      final last = fields.removeLast();
+      fields.add(
+          (label: last.label, value: '${last.value}\n$text'.trim()));
+    } else {
+      appendBody(text);
+    }
+  }
+
+  void addField(String label, String value) {
+    if (label == '景别' || label == '运镜' || label == '镜头运动' || label == '拍摄手法') {
+      meta = meta.isEmpty ? value : '$meta · $value';
+      return;
+    }
+    fields.add((label: label, value: value));
+  }
+
+  void flush() {
+    final no = currentNo;
+    if (no == null) return;
+    shots.add(StoryboardShot(
+      no: no,
+      meta: meta,
+      fields: List.of(fields),
+      body: body.toString().trim(),
+    ));
+    currentNo = null;
+    meta = '';
+    fields.clear();
+    body.clear();
+  }
+
+  void feedLine(String text) {
+    if (text.isEmpty) return;
+    final field = _shotFieldLine.firstMatch(text);
+    if (field != null) {
+      addField(field.group(1)!, (field.group(2) ?? '').trim());
+      return;
+    }
+    // PC 单行格式余段：「景别｜画面…」且本镜还没内容时拆出景别行。
+    if (meta.isEmpty && fields.isEmpty && body.isEmpty && text.contains('｜')) {
+      final cells = text.split('｜').map((cell) => cell.trim()).toList();
+      if (cells.length > 1 && _shotMetaWords.hasMatch(cells.first)) {
+        meta = cells.first;
+        final rest = cells.sublist(1).where((cell) => cell.isNotEmpty);
+        appendBody(rest.join(' · '));
+        return;
+      }
+    }
+    appendLine(text);
+  }
+
+  for (final raw in content.replaceAll('\r\n', '\n').split('\n')) {
+    final line = raw.trim().replaceFirst(RegExp(r'^#+\s*'), '');
+    if (line.isEmpty) continue;
+    final header = _shotHeader(line);
+    if (header != null) {
+      flush();
+      currentNo = header.no;
+      if (header.rest.isNotEmpty) feedLine(header.rest);
+      continue;
+    }
+    if (currentNo == null) {
+      intro.add(line);
+    } else {
+      feedLine(line);
+    }
+  }
+  flush();
+  return (intro: intro, shots: shots);
+}
+
+/// 分镜正文展示：能拆出两镜以上时逐镜出卡（镜号 + 景别/运镜 + 字段/正文），
+/// 否则整段原文展示（与旧版一致）。
+class StoryboardShotList extends StatelessWidget {
+  const StoryboardShotList({
+    super.key,
+    required this.content,
+    this.textStyle = const TextStyle(fontSize: 17, height: 1.8),
+  });
+
+  final String content;
+  final TextStyle textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final parsed = parseStoryboardShots(content);
+    if (parsed.shots.length < 2) {
+      return SelectableText(
+        content.trim(),
+        style: textStyle.copyWith(color: AppColors.text1),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final line in parsed.intro)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(line,
+                style: const TextStyle(
+                    fontSize: 14.5, height: 1.7, color: AppColors.text2)),
+          ),
+        for (var i = 0; i < parsed.shots.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _StoryboardShotCard(shot: parsed.shots[i]),
+        ],
+      ],
+    );
+  }
+}
+
+class _StoryboardShotCard extends StatelessWidget {
+  const _StoryboardShotCard({required this.shot});
+
+  final StoryboardShot shot;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasContent = shot.fields.isNotEmpty || shot.body.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryTint,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  shot.no.toString().padLeft(2, '0'),
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('镜头 ${shot.no}',
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text1)),
+              if (shot.meta.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    shot.meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppColors.text3),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (!hasContent)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('（这一镜还没有内容）',
+                  style: TextStyle(
+                      fontSize: 14, height: 1.6, color: AppColors.text3)),
+            )
+          else ...[
+            if (shot.fields.isNotEmpty) const SizedBox(height: 10),
+            for (final field in shot.fields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 46,
+                      child: Text(field.label,
+                          style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.65,
+                              color: AppColors.text3)),
+                    ),
+                    Expanded(
+                      child: SelectableText(field.value,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.7,
+                              color: AppColors.text2)),
+                    ),
+                  ],
+                ),
+              ),
+            if (shot.body.isNotEmpty)
+              SelectableText(shot.body,
+                  style: const TextStyle(
+                      fontSize: 14.5, height: 1.75, color: AppColors.text1)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// 与章节目录同级。点击目录项进入新页面，正文不在目录里展开。
 class WorkStoryboardPage extends ConsumerWidget {
   const WorkStoryboardPage({super.key, required this.workId, this.title});
@@ -159,11 +431,7 @@ class StoryboardReadPage extends ConsumerWidget {
                           const SizedBox(height: 12),
                           const Divider(),
                           const SizedBox(height: 12),
-                          SelectableText(content,
-                              style: const TextStyle(
-                                  fontSize: 17,
-                                  height: 1.8,
-                                  color: AppColors.text1)),
+                          StoryboardShotList(content: content),
                         ],
                       ),
                     ),
