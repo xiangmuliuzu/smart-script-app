@@ -157,6 +157,9 @@ class AuthorWorkRepository {
     });
     // 摘要：空串表示「本章概要清空」，不能被 _compact 丢掉。
     if (summary != null) body['summary'] = summary;
+    // 正文：后端 content 列为 NOT NULL 且无默认值，空章也必须显式下发空串，
+    // 否则 _compact 会省略该字段，后端插入时报 "Field 'content' doesn't have a default value"。
+    body['content'] = content ?? '';
     final data = await _api.post<Map<String, dynamic>>(
       ApiEndpoints.contentAuthorChapterCreate(workId),
       data: body,
