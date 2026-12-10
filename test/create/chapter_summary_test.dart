@@ -63,6 +63,16 @@ void main() {
       final post = api.requests.singleWhere((r) => r.method == 'POST');
       expect((post.data as Map)['chapterNo'], 3);
       expect((post.data as Map)['summary'], '凌晨三点，沈默照常开播。');
+      expect((post.data as Map)['content'], '');
+    });
+
+    test('新建章节未写正文时也下发 content 空串（后端列 NOT NULL）', () async {
+      final api = await repo();
+      final works = AuthorWorkRepository(ApiClient(api.buildDio()));
+      await works.addChapter(7, chapterNo: 4, chapterTitle: '第 4 章');
+      final post = api.requests.singleWhere((r) => r.method == 'POST');
+      expect((post.data as Map).containsKey('content'), isTrue);
+      expect((post.data as Map)['content'], '');
     });
   });
 
