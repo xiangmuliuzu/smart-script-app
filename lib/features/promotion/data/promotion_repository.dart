@@ -159,4 +159,13 @@ class PromotionRepository {
     if (data == null) throw ApiException('查询支付结果失败');
     return PromotionPaymentConfirm.fromJson(data);
   }
+
+  /// 测试直付：跳过支付宝沙箱，推广单直接按已付款生效（与订单直付同性质）。
+  Future<void> directPay(int applyId) async {
+    await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.tradePromotionDirectPay(applyId),
+      data: const <String, dynamic>{},
+      parser: _mapParser,
+    );
+  }
 }

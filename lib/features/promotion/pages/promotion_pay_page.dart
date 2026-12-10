@@ -30,8 +30,14 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
   String? _error;
   bool _loading = true;
   bool _confirming = false;
+  bool _paying = false;
+  String? _directPayError;
+  String _paidTitle = '支付成功';
   bool _paid = false;
   bool _closed = false;
+
+  /// 沙箱未配置/不可用时不再报错，改为直接给出「跳过支付」入口。
+  bool _sandboxUnavailable = false;
 
   @override
   void initState() {
@@ -49,6 +55,8 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _sandboxUnavailable = false;
+      _directPayError = null;
     });
     try {
       final order = await ref
@@ -62,9 +70,32 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
       _startPolling();
     } catch (error) {
       if (!mounted) return;
+      final message = error is ApiException ? error.message : '创建支付失败，请稍后重试';
+      final sandboxDown = error is ApiException && message.contains('支付宝沙箱');
       setState(() {
         _loading = false;
-        _error = error is ApiException ? error.message : '创建支付失败，请稍后重试';
+        _sandboxUnavailable = sandboxDown;
+        _error = sandboxDown ? null : message;
+      });
+    }
+  }
+
+  /// 测试直付：跳过支付宝沙箱，推广单直接按已付款生效。
+  Future<void> _directPay() async {
+    if (_paying || _paid) return;
+    setState(() {
+      _paying = true;
+      _directPayError = null;
+    });
+    try {
+      await ref.read(promotionRepositoryProvider).directPay(widget.applyId);
+      if (!mounted) return;
+      _onPaid(skipped: true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _paying = false;
+        _directPayError = error is ApiException ? error.message : '跳过支付失败，请稍后重试';
       });
     }
   }
@@ -102,6 +133,12 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
       }
     } catch (error) {
       final message = error is ApiException ? error.message : '查询支付结果失败，请稍后重试';
+      // 沙箱中途不可用：不弹提示，切到「跳过支付」入口。
+      if (error is ApiException && message.contains('支付宝沙箱')) {
+        _timer?.cancel();
+        if (mounted) setState(() => _sandboxUnavailable = true);
+        return;
+      }
       // 业务拒绝（如锁坑失效 / 状态不可付款）重试无意义，停止轮询并提示。
       final fatal =
           error is ApiException && (error.code == 400 || error.code == 404);
@@ -117,13 +154,16 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
     }
   }
 
-  void _onPaid() {
+  void _onPaid({bool skipped = false}) {
     if (_paid) return;
     _timer?.cancel();
-    setState(() => _paid = true);
+    setState(() {
+      _paid = true;
+      _paidTitle = skipped ? '已跳过支付' : '支付成功';
+    });
     ref.invalidate(myPromotionsProvider);
     ref.invalidate(promotionDetailProvider(widget.applyId));
-    showAppToast(context, '支付成功，推广已生效');
+    showAppToast(context, skipped ? '已跳过支付，推广已生效' : '支付成功，推广已生效');
     Future<void>.delayed(const Duration(milliseconds: 900), () {
       if (mounted) context.pop(true);
     });
@@ -142,23 +182,23 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
 
   Widget _buildBody(PromotionApplication? detail) {
     if (_paid) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle_rounded,
+            const Icon(Icons.check_circle_rounded,
                 size: 64, color: AppColors.success),
-            SizedBox(height: 14),
+            const SizedBox(height: 14),
             Text(
-              '支付成功',
-              style: TextStyle(
+              _paidTitle,
+              style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: AppColors.text1,
               ),
             ),
-            SizedBox(height: 6),
-            Text(
+            const SizedBox(height: 6),
+            const Text(
               '推广将按投放时段自动生效',
               style: TextStyle(fontSize: 12, color: AppColors.text3),
             ),
@@ -169,6 +209,9 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
     if (_loading) {
       return const LoadingView(message: '正在创建支付…');
     }
+    if (_sandboxUnavailable) {
+      return _buildOfflineBody(detail);
+    }
     if (_error != null) {
       return ErrorView(message: _error!, onRetry: _load);
     }
@@ -178,8 +221,6 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
       return ErrorView(message: '支付信息缺失，请返回重试', onRetry: _load);
     }
 
-    final amount = detail?.amount;
-
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
@@ -188,19 +229,7 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
             child: Column(
               children: [
-                const Text(
-                  '支付金额',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.text3),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  amount == null ? '—' : '¥${formatPromotionMoney(amount)}',
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.accent,
-                  ),
-                ),
+                _buildAmountBlock(detail),
                 const SizedBox(height: 18),
                 if (_closed) ...[
                   const Icon(
@@ -286,7 +315,106 @@ class _PromotionPayPageState extends ConsumerState<PromotionPayPage> {
                       height: 1.4,
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  _buildSkipBlock(),
                 ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAmountBlock(PromotionApplication? detail) {
+    final amount = detail?.amount;
+    return Column(
+      children: [
+        const Text(
+          '支付金额',
+          style: TextStyle(fontSize: 11.5, color: AppColors.text3),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          amount == null ? '—' : '¥${formatPromotionMoney(amount)}',
+          style: const TextStyle(
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+            color: AppColors.accent,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSkipBlock() {
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: _paying ? null : _directPay,
+            child: Text(_paying ? '处理中…' : '跳过支付（测试直付）'),
+          ),
+        ),
+        if (_directPayError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _directPayError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11.5, color: AppColors.danger),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 沙箱不可用：不报错，直接给出跳过支付继续推广流程的入口。
+  Widget _buildOfflineBody(PromotionApplication? detail) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        AppCard(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+            child: Column(
+              children: [
+                _buildAmountBlock(detail),
+                const SizedBox(height: 18),
+                const Icon(
+                  Icons.qr_code_2,
+                  size: 52,
+                  color: AppColors.text3,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  '扫码支付暂不可用',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.text1,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '可点击下方「跳过支付」按已付款生效推广，不影响投放时段。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.text3,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _buildSkipBlock(),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: _paying ? null : _load,
+                    child: const Text('重新发起扫码支付'),
+                  ),
+                ),
               ],
             ),
           ),
