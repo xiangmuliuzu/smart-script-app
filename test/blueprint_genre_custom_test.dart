@@ -3,63 +3,89 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:script_app/features/create/widgets/blueprint_setup_form.dart';
 
-Widget _host({
-  required Set<String> genres,
-  required ValueChanged<Set<String>> onChanged,
-}) {
-  return ProviderScope(
-    child: MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: BlueprintSetupForm(
-          titleController: TextEditingController(),
-          ideaController: TextEditingController(),
-          requirementController: TextEditingController(),
-          episodeController: TextEditingController(text: '12'),
-          selectedGenres: genres,
-          onGenresChanged: onChanged,
-          selectedModel: null,
-          onModelChanged: (_) {},
-          selectedSkillId: null,
-          onSkillChanged: (_) {},
-        ),
-        ),
-      ),
-    ),
-  );
+/// 宿主页面：像真实页面那样把 onGenreChanged 的新值回灌给表单，
+/// 这样才能验证「选中值是否回显」。
+class _Host extends StatefulWidget {
+  const _Host({required this.onChanged, required this.initial});
+
+  final ValueChanged<String> onChanged;
+  final String initial;
+
+  @override
+  State<_Host> createState() => _HostState();
 }
 
+class _HostState extends State<_Host> {
+  late String genre = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return ProviderScope(
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BlueprintSetupForm(
+              titleController: TextEditingController(),
+              ideaController: TextEditingController(),
+              requirementController: TextEditingController(),
+              episodeController: TextEditingController(text: '12'),
+              selectedGenre: genre,
+              onGenreChanged: (next) => setState(() {
+                genre = next;
+                widget.onChanged(next);
+              }),
+              selectedModel: null,
+              onModelChanged: (_) {},
+              selectedSkillId: null,
+              onSkillChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 题材是单选下拉：与 PC 用户端 el-select 一致，不接受多选集合。
 void main() {
-  testWidgets('题材可从预置选择，也可自定义添加并删除', (tester) async {
-    final selected = <String>{};
-    await tester.pumpWidget(_host(
-      genres: selected,
-      onChanged: (next) => selected
-        ..clear()
-        ..addAll(next),
+  testWidgets('题材可从预置下拉单选，也可切到自定义输入回填单值', (tester) async {
+    var selected = '';
+    await tester.pumpWidget(_Host(
+      initial: selected,
+      onChanged: (next) => selected = next,
     ));
     await tester.pumpAndSettle();
 
-    // 预置题材 chip 存在
+    // 打开下拉，预置题材可见
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('都市悬疑'), findsWidgets);
+    expect(find.text('＋ 自定义题材'), findsOneWidget);
+
+    // 点预置题材 → 单选回填并回显
+    await tester.tap(find.text('都市悬疑').last);
+    await tester.pumpAndSettle();
+    expect(selected, '都市悬疑');
     expect(find.text('都市悬疑'), findsOneWidget);
 
-    // 点预置 chip 选中
-    await tester.tap(find.text('都市悬疑'));
+    // 再次打开下拉，切到「＋ 自定义题材」→ 出现内联输入框
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
-    expect(selected, contains('都市悬疑'));
-
-    // 输入自定义题材并添加
-    final field = find.widgetWithText(TextField, '也可自定义题材，如：民国谍战');
+    await tester.tap(find.text('＋ 自定义题材').last);
+    await tester.pumpAndSettle();
+    final field = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == '输入自定义题材，最多 20 字',
+      description: '自定义题材输入框',
+    );
     expect(field, findsOneWidget);
-    await tester.enterText(field, '民国谍战');
-    await tester.tap(find.text('添加'));
-    await tester.pumpAndSettle();
-    expect(selected, contains('民国谍战'));
-    // 自定义项也渲染成 chip，可再点掉
-    expect(find.text('民国谍战'), findsWidgets);
 
-    await tester.tap(find.text('民国谍战'));
+    // 输入并完成 → 回填为单值（覆盖旧选择），且输入态收起
+    await tester.enterText(field, '民国谍战');
     await tester.pumpAndSettle();
-    expect(selected, isNot(contains('民国谍战')));
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(selected, '民国谍战');
+    expect(find.text('民国谍战'), findsOneWidget);
+    expect(field, findsNothing);
   });
 }
