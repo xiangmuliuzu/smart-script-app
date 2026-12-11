@@ -287,10 +287,8 @@ class _CopyrightApplicationDetailPageState
             ),
             const SizedBox(height: 16),
             _buildDetailRow('作品名称', application.workName),
-            if (application.workType != null) ...[ 
-              _buildDivider(),
-              _buildDetailRow('作品类型', application.workType!),
-            ],
+            _buildDivider(),
+            _buildDetailRow('作品类型', application.workTypeLabel),
             if (application.workCategory != null) ...[ 
               _buildDivider(),
               _buildDetailRow('作品类别', application.workCategory!),
@@ -829,7 +827,7 @@ class _CopyrightApplicationDetailPageState
               _buildDetailRow('证件号码', application.idDocNo!),
             ],
             _buildDivider(),
-            _buildDetailRow('申请人', application.userName),
+            _buildDetailRow('申请人', application.userName.trim().isEmpty ? '-' : application.userName),
             _buildDivider(),
             _buildDetailRow('申请时间', application.createTime ?? '-'),
             if (application.certTime != null) ...[

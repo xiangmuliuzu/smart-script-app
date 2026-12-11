@@ -148,6 +148,17 @@ class CopyrightApplication {
   final String? certTime;
   final String? remark;
 
+  String get workTypeLabel {
+    switch (workType?.trim()) {
+      case 'script':
+        return '剧本';
+      case 'novel':
+        return '小说';
+      default:
+        return '未填写';
+    }
+  }
+
   /// 状态中文标签（历史 pending/approved/submitted 统一展示为审核中）
   String get statusLabel {
     switch (status) {

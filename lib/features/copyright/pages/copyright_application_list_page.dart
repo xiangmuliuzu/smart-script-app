@@ -317,7 +317,7 @@ class _CopyrightApplicationListPageState
                         size: 14, color: AppColors.text3),
                     const SizedBox(width: 4),
                     Text(
-                      '${app.workType ?? '-'} | ${app.centerName}',
+                      '${app.workTypeLabel} | ${app.centerName}',
                       style: const TextStyle(
                         fontSize: 13,
                         color: AppColors.text2,
