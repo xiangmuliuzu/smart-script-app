@@ -703,6 +703,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const MySealPage(),
       ),
       GoRoute(
+        path: RoutePath.sealDetail,
+        redirect: (_, state) {
+          final sealId = int.tryParse(state.uri.queryParameters['id'] ?? '');
+          return sealId != null && sealId > 0
+              ? RoutePath.sealDetailUrl(sealId)
+              : RoutePath.mySeal;
+        },
+      ),
+      GoRoute(
         path: '${RoutePath.sealDetail}/:sealId',
         name: RouteName.sealDetail,
         builder: (context, state) {

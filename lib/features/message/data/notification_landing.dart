@@ -43,7 +43,7 @@ NotificationLanding? notificationLandingOf(MessageItem message) {
   // 印章 / 版权：独立消息类型，落点按 businessType
   if (message.type == 'SEAL' || message.businessType == 'SEAL') {
     final sealId = int.tryParse(bizId);
-    return sealId == null
+    return sealId == null || sealId <= 0
         ? null
         : (label: '查看印章', location: RoutePath.sealDetailUrl(sealId));
   }

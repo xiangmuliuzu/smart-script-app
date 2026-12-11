@@ -80,7 +80,7 @@ class RoutePath {
   static const String materialPreview = '/seal/material';
 
   /// 印章详情 URL。
-  static String sealDetailUrl(int sealId) => '$sealDetail?id=$sealId';
+  static String sealDetailUrl(int sealId) => '$sealDetail/$sealId';
 
   /// 印章编辑 URL。
   static String sealEditUrl(int sealId) => '$sealEdit?id=$sealId';

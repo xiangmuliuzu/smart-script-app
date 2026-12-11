@@ -61,8 +61,14 @@ void main() {
           businessType: 'SEAL',
           businessId: '9',
         ))?.location,
-        RoutePath.sealDetailUrl(9),
+        '/seal/detail/9',
       );
+      for (final invalidId in [null, '', 'abc', '0', '-1']) {
+        expect(
+          notificationLandingOf(_tx('SEAL', invalidId, type: 'SEAL')),
+          isNull,
+        );
+      }
       expect(
         notificationLandingOf(MessageItem(
           messageId: 2,
