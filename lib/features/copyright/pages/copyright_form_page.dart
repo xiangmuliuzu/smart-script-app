@@ -892,8 +892,15 @@ class _CopyrightFormPageState extends ConsumerState<CopyrightFormPage> {
                 contentPadding:
                     EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? '请填写证件号码' : null,
+              validator: (v) {
+                final value = v?.trim() ?? '';
+                if (value.isEmpty) return '请填写证件号码';
+                if (_idDocType == 'id_card' &&
+                    !RegExp(r'^\d{17}[\dXx]$').hasMatch(value)) {
+                  return '身份证号码须为18位，前17位为数字，末位为数字或X';
+                }
+                return null;
+              },
             ),
           ],
         ),
