@@ -16,6 +16,7 @@ import 'package:script_app/core/theme/app_colors.dart';
 import 'package:script_app/features/auth/pages/login_page.dart';
 import 'package:script_app/features/auth/pages/password_login_page.dart';
 import 'package:script_app/features/auth/widgets/agreement_checkbox.dart';
+import 'package:script_app/features/create/ai_create_page.dart';
 import 'package:script_app/features/home/home_shell.dart';
 import 'package:script_app/features/profile/profile_page.dart';
 
@@ -355,5 +356,46 @@ void main() {
     expect(tester.widget<HomeShell>(find.byType(HomeShell)).shell.currentIndex, 3,
         reason: '回跳到「我的」后底部导航必须切到第 5 格（分支 3），'
             'currentIndex 仍停在 0 就是书城 tab 里显示我的页');
+  });
+
+  // 回归（2026-12-11 用户报障：游客点 AI 创作登录后落到自主创作页）：
+  // 底部中间「创作」必须先选入口、按所选目标存回跳意图；此前守卫先行并写死
+  // 自主创作表单（workUpload），选 AI 创作登录后也直奔自己编辑页。
+  testWidgets('游客从底部「创作」选 AI 创作：登录成功回跳 AI 起稿页', (tester) async {
+    final harness = await _pumpApp(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // 游客点中间「创作」：先出选择面板，不再先弹登录
+    await tester.tap(find.descendant(
+        of: find.byType(HomeShell),
+        matching: find.byIcon(Icons.library_books_outlined)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('AI 创作'), findsOneWidget);
+
+    await tester.tap(find.text('AI 创作'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('需要登录'), findsOneWidget);
+
+    await tester.tap(find.text('去登录'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(harness.container.read(routeIntentStoreProvider).pending?.target,
+        RoutePath.aiCreate,
+        reason: '回跳意图必须指向所选的 AI 起稿页，而不是写死自主创作表单');
+
+    await tester.enterText(find.byType(TextField).at(0), '13800001111');
+    await tester.enterText(find.byType(TextField).at(1), '123456');
+    await _tapAgreement(tester);
+    await tester.tap(
+        find.descendant(of: find.byType(LoginPage), matching: find.text('登录')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(AiCreatePage), findsOneWidget,
+        reason: '登录成功应回跳 AI 起稿页');
   });
 }

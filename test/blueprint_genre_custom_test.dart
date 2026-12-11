@@ -6,10 +6,11 @@ import 'package:script_app/features/create/widgets/blueprint_setup_form.dart';
 /// 宿主页面：像真实页面那样把 onGenreChanged 的新值回灌给表单，
 /// 这样才能验证「选中值是否回显」。
 class _Host extends StatefulWidget {
-  const _Host({required this.onChanged, required this.initial});
+  const _Host({required this.onChanged, required this.initial, required this.pageCtrl});
 
   final ValueChanged<String> onChanged;
   final String initial;
+  final PageController pageCtrl;
 
   @override
   State<_Host> createState() => _HostState();
@@ -23,8 +24,10 @@ class _HostState extends State<_Host> {
     return ProviderScope(
       child: MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(
+          body: SizedBox(
+            height: 1400,
             child: BlueprintSetupForm(
+              pageController: widget.pageCtrl,
               titleController: TextEditingController(),
               ideaController: TextEditingController(),
               requirementController: TextEditingController(),
@@ -50,10 +53,17 @@ class _HostState extends State<_Host> {
 void main() {
   testWidgets('题材可从预置下拉单选，也可切到自定义输入回填单值', (tester) async {
     var selected = '';
+    final pageCtrl = PageController();
+    addTearDown(pageCtrl.dispose);
     await tester.pumpWidget(_Host(
       initial: selected,
       onChanged: (next) => selected = next,
+      pageCtrl: pageCtrl,
     ));
+    await tester.pumpAndSettle();
+
+    // 三页轮播：题材在第 2 页，先翻过去再打开下拉
+    pageCtrl.jumpToPage(1);
     await tester.pumpAndSettle();
 
     // 打开下拉，预置题材可见

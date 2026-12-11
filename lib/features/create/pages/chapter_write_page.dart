@@ -831,7 +831,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   }
 
   Future<void> _applyStoryboardDraft(String draft) async {
-    final result = appendStoryboardShots(_storyboardCtrl.text, draft);
+    // 整章重做：旧分镜已在弹层生成前经用户确认删除，这里整表替换（从 01 重新编号，
+    // 表头与字段行按镜号解析，不会逐行变成镜头）。
+    final result = replaceStoryboardShots(draft);
     if (result.added == 0) {
       _toast('本次没有可插入的分镜行');
       return;

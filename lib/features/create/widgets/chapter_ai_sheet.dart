@@ -9,8 +9,9 @@ import '../../ai/ai_quota_dialog.dart';
 /// - 参考范围 chips（作品资料 / 内容概要 / 上一章）+ 写作要求 + 快捷 chips；
 /// - 生成时实时预览草稿（正文走 `write/stream`，分镜走 `storyboard/stream`），
 ///   流中断时保留已收到的文本；
-/// - 只有在用户点「插入到正文 / 应用到分镜页」时才回写，绝不静默覆盖已有内容；
-/// - 「重新生成」「丢弃」只影响本次预览。
+/// - 正文仍需点「插入到正文」才回写；分镜生成成功后自动应用到分镜页（弹层返回
+///   [AiDraftApply]），整章重做若已有分镜，生成前先确认删除原分镜；
+/// - 「重新生成」「丢弃」只影响本次预览（分镜模式重新生成同样先确认）。
 ///
 /// 返回用户确认的写入内容（[AiDraftApply]）；关闭弹层返回 null。
 Future<AiDraftApply?> showChapterAiSheet(
@@ -128,6 +129,27 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
 
   Future<void> _generate() async {
     if (_generating || !widget.canEdit) return;
+    // 整章重做已有分镜：先确认删除原分镜，生成完成后自动整表替换（不再手动应用）。
+    if (!_isText && widget.currentContent.trim().isNotEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('确认重新生成分镜？'),
+          content: const Text('将删除现有分镜，生成完成后自动替换为新分镜。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('确认删除并重新生成'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     setState(() {
       _generating = true;
       _preview = '';
@@ -159,6 +181,14 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
         _preview = resolved;
         _error = resolved.isEmpty ? '本次未返回生成内容，请重试' : '';
       });
+      // 分镜生成成功即自动应用到分镜页（关闭弹层回写），不再手动点「应用」；
+      // 正文保持手动插入；生成中断（进 catch）保留预览走手动应用兜底。
+      if (!_isText && resolved.isNotEmpty && mounted) {
+        Navigator.of(context).pop(
+          AiDraftApply(mode: widget.mode, content: resolved),
+        );
+        return;
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       if (isQuotaInsufficientError(e)) {
@@ -265,8 +295,9 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
             style: const TextStyle(fontSize: 12, color: AppColors.text3),
           ),
           const SizedBox(height: 8),
+          // 预览区占满弹层可用高度（固定小高度会让下半截弹层空着），随屏幕比例缩放。
           Container(
-            constraints: const BoxConstraints(minHeight: 120, maxHeight: 300),
+            height: (MediaQuery.sizeOf(context).height * 0.42).clamp(200.0, 520.0),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: const Color(0xFFF5F4F0),
@@ -321,11 +352,13 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
               ),
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
             child: Text(
-              'AI 结果只在你确认后写入，不会直接覆盖已有内容。',
-              style: TextStyle(fontSize: 11, height: 1.6, color: AppColors.text3),
+              _isText
+                  ? 'AI 结果只在你确认后写入，不会直接覆盖已有内容。'
+                  : '分镜生成完成后会自动应用到分镜页；重新生成会先确认删除原分镜。',
+              style: const TextStyle(fontSize: 11, height: 1.6, color: AppColors.text3),
             ),
           ),
         ],
@@ -417,7 +450,9 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
             borderRadius: BorderRadius.circular(AppRadius.rSmall),
           ),
           child: Text(
-            '生成结果会先显示在这里，确认后再${_isText ? '插入正文' : '应用到分镜页'}，不会直接覆盖你的内容。',
+            _isText
+                ? '生成结果会先显示在这里，确认后再插入正文，不会直接覆盖你的内容。'
+                : '分镜生成完成后会自动应用到分镜页，不需要再手动确认；已有分镜会在生成前先确认删除。',
             style: const TextStyle(
                 fontSize: 11.5, height: 1.7, color: AppColors.text3),
           ),

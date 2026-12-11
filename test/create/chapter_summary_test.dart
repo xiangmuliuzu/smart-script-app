@@ -181,6 +181,29 @@ void main() {
       expect(empty.content, '01 特写｜红灯亮起');
       expect(appendStoryboardShots('01 特写｜红灯', '   ').added, 0);
     });
+
+    test('分镜解析只按镜号切分：表头舍弃、字段行归属当前镜', () {
+      const multiline = '''
+第3集：大长老试探 分镜脚本
+镜号1｜景别：大远景｜运镜：固定｜时长：4秒｜画面内容：清晨演武场全景。
+镜号2
+景别：特写
+运镜：缓慢推近
+时长：6秒
+画面内容：大长老负手立于台上，衣袍被晨风吹动。
+''';
+      final replaced = replaceStoryboardShots(multiline);
+      expect(replaced.added, 2);
+      expect(replaced.content, startsWith('01 景别：大远景｜运镜：固定｜时长：4秒｜画面内容：清晨演武场全景。'));
+      expect(replaced.content, contains('02 景别：特写｜运镜：缓慢推近｜时长：6秒｜画面内容：大长老负手立于台上，衣袍被晨风吹动。'));
+      expect(replaced.content, isNot(contains('大长老试探 分镜脚本')));
+      expect(replaced.content, isNot(contains('镜号')));
+    });
+
+    test('分镜解析无镜号时回退逐行一镜', () {
+      final shots = parseStoryboardShotBodies('特写｜红灯亮起\n中景｜沈默抬头');
+      expect(shots, ['特写｜红灯亮起', '中景｜沈默抬头']);
+    });
   });
 
   group('AI 记录里的作品资料', () {

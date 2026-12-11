@@ -28,12 +28,22 @@ class HomeShell extends ConsumerWidget {
   /// 从底部导航进入创作工具：与「我的作品」右上角「新建」共用入口面板与后续流程。
   ///
   /// 「创作分镜」是基于已有作品的 AI 工具：与「我的作品」一致，先选一部作品再进入分镜页。
+  ///
+  /// 先弹选择面板、按所选入口确定回跳目标再走登录守卫：游客选「AI 创作」时意图
+  /// 指向 AI 起稿页，登录成功回跳 AI 创作；此前守卫先行并写死自主创作表单
+  /// （workUpload），游客选什么都落到自己编辑页。
   Future<void> _startCreate(BuildContext context, WidgetRef ref) async {
-    if (!AuthGuard.requireLogin(context, ref, target: RoutePath.workUpload)) {
-      return;
-    }
     final choice = await showCreateChoice(context);
     if (choice == null || !context.mounted) return;
+    final target = switch (choice) {
+      'ai' => RoutePath.aiCreate,
+      // 分镜要先选作品，无直达页：回跳「我的作品」让用户续选。
+      'storyboard' => RoutePath.create,
+      _ => RoutePath.workUpload,
+    };
+    if (!AuthGuard.requireLogin(context, ref, target: target)) {
+      return;
+    }
     switch (choice) {
       case 'ai':
         context.push(RoutePath.aiCreate);

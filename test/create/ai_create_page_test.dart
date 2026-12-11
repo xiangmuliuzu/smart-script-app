@@ -19,9 +19,9 @@ import 'package:script_app/features/welfare/data/welfare_providers.dart';
 /// AI 创作页（v3）：作品设定 → 生成中 → 资料确认。
 ///
 /// 覆盖：
-///   - 设定页三段结构与文案（书名 / 故事灵感 / 题材 chips / 创作要求 / 高级参数）；
-///   - 展示剩余积分与「生成作品资料」主按钮；
-///   - 设定校验（书名必填、灵感至少 10 字）不会发起生成；
+///   - 设定页三页轮播（作品 / 题材与集数 / 创作要求）逐页字段与底部上一步/下一步；
+///   - 展示剩余积分；最后一页才显示「生成作品资料」主按钮；
+///   - 分页校验（书名必填、灵感至少 10 字）不过不翻页、不生成；
 ///   - 从 AI 记录恢复时预填书名与故事灵感。
 /// 生成流：只按 stage 回调并返回会话，不发真实网络请求。
 class _GeneratingRepository extends BlueprintRepository {
@@ -85,54 +85,85 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('设定页显示三段结构、剩余积分与主按钮', (tester) async {
+  /// 按 hintText 定位输入框（分页后 TextField 序号不稳定）。
+  Finder fieldByHint(String hint) => find.byWidgetPredicate(
+        (w) =>
+            w is TextField && (w.decoration?.hintText ?? '').contains(hint),
+        description: 'hint:$hint',
+      );
+
+  Future<void> fillWorksPage(WidgetTester tester) async {
+    await tester.enterText(fieldByHint('例如：深夜频率'), '深夜频率');
+    await tester.enterText(
+        fieldByHint('一句话讲清'), '深夜电台主播在听众留言里听到了十年前的自己。');
+  }
+
+  Future<void> tapNext(WidgetTester tester) async {
+    await tester.tap(find.text('下一步'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('设定页三页轮播：逐页字段、页码按钮与剩余积分', (tester) async {
     await pumpPage(tester);
 
+    // 第 1 页：作品
     expect(find.text('1 · 作品'), findsOneWidget);
-    expect(find.text('2 · 题材'), findsOneWidget);
-    expect(find.text('3 · 创作要求'), findsOneWidget);
     expect(find.text('书名'), findsOneWidget);
     expect(find.text('故事灵感'), findsOneWidget);
-    expect(find.text('你的要求'), findsOneWidget);
     expect(find.text('剩余 76 积分'), findsOneWidget);
-    expect(find.text('生成作品资料'), findsOneWidget);
+    expect(find.text('下一步'), findsOneWidget);
+    expect(find.text('上一步'), findsOneWidget);
+    expect(find.text('生成作品资料'), findsNothing);
+
+    await fillWorksPage(tester);
+    await tapNext(tester);
+
+    // 第 2 页：题材与计划集数
+    expect(find.text('2 · 题材'), findsOneWidget);
+    expect(find.text('计划集数'), findsOneWidget);
+
+    await tapNext(tester);
+
+    // 第 3 页：创作要求、模型与高级参数
+    expect(find.text('3 · 创作要求'), findsOneWidget);
+    expect(find.text('你的要求'), findsOneWidget);
     expect(find.text('高级参数：导演 Skill'), findsOneWidget);
+    expect(find.text('生成作品资料'), findsOneWidget);
     // 资料口径说明必须与后端一致：资料阶段只产作品级内容，确认后可批量生成。
     expect(
       find.textContaining('资料确认后可一次生成 1–50 集'),
       findsOneWidget,
     );
-    expect(find.text('计划集数'), findsOneWidget);
   });
 
-  testWidgets('题材 chips 可点击切换选中态', (tester) async {
+  testWidgets('第 2 页题材下拉可单选并回显', (tester) async {
     await pumpPage(tester);
-    // 默认未选中：chip 白底；点击后变为深色底（主色）。
-    final chip = find.text('都市悬疑');
-    expect(chip, findsOneWidget);
-    await tester.tap(chip);
-    await tester.pump();
-    final container = tester.widget<AnimatedContainer>(
-      find.ancestor(of: chip, matching: find.byType(AnimatedContainer)),
-    );
-    expect((container.decoration as BoxDecoration).color, isNotNull);
+    await fillWorksPage(tester);
+    await tapNext(tester);
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('都市悬疑').last);
+    await tester.pumpAndSettle();
+    expect(find.text('都市悬疑'), findsOneWidget);
   });
 
-  testWidgets('书名为空时点生成只提示，不进入生成中', (tester) async {
+  testWidgets('书名为空时点下一步只提示，不翻页', (tester) async {
     await pumpPage(tester);
-    await tester.enterText(find.byType(TextField).at(1), '深夜电台主播听见十年前的自己');
-    await tester.tap(find.text('生成作品资料'));
+    await tester.enterText(
+        fieldByHint('一句话讲清'), '深夜电台主播听见十年前的自己');
+    await tester.tap(find.text('下一步'));
     await tester.pump();
-    // 仍在设定页（生成中会显示「生成中」标题与进度卡）。
+    // 仍在第 1 页（翻到第 2 页会显示题材标题）。
     expect(find.text('1 · 作品'), findsOneWidget);
     expect(find.text('故事灵感'), findsOneWidget);
   });
 
   testWidgets('故事灵感不足 10 字时不进入生成中', (tester) async {
     await pumpPage(tester);
-    await tester.enterText(find.byType(TextField).first, '深夜频率');
-    await tester.enterText(find.byType(TextField).at(1), '太短');
-    await tester.tap(find.text('生成作品资料'));
+    await tester.enterText(fieldByHint('例如：深夜频率'), '深夜频率');
+    await tester.enterText(fieldByHint('一句话讲清'), '太短');
+    await tester.tap(find.text('下一步'));
     await tester.pump();
     expect(find.text('1 · 作品'), findsOneWidget);
   });
@@ -186,8 +217,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.enterText(find.byType(TextField).first, '深夜频率');
-    await tester.enterText(find.byType(TextField).at(1), '深夜电台主播在留言里听见十年前的自己。');
+    await fillWorksPage(tester);
+    await tapNext(tester);
+    await tapNext(tester);
     await tester.tap(find.text('生成作品资料'));
     await tester.pumpAndSettle();
 

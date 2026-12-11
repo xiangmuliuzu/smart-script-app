@@ -130,7 +130,66 @@ String appendChapterText(String existing, String addition) {
   return '$current\n\n$text';
 }
 
-/// 分镜追加：保留已有镜号，AI 结果按已有最大镜号续号。
+final _shotFieldRe = RegExp(
+    r'^(景别|运镜|镜头运动|拍摄手法|时长|画面内容|画面|台词|旁白|音效/配乐|音效|配乐|转场|场景|人物|动作|镜头)[：:]');
+
+/// 按镜号切分生成结果：只有镜号行开启新镜头，其后的景别/运镜/时长/画面等
+/// 字段行都归属当前镜头；首镜前的表头（章节名、场次）不是镜头，直接舍弃。
+/// 整段没有任何镜号时回退逐行一镜（去掉行首手写序号）。
+List<String> parseStoryboardShotBodies(String incoming) {
+  final lines = incoming
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  final starts = <RegExp>[
+    RegExp(r'^(?:镜号|镜头|shot)\s*\.?\s*\d{1,4}\b\s*[.、:：|｜-]?\s*(.*)$',
+        caseSensitive: false),
+    RegExp(r'^第\s*\d{1,4}\s*镜\s*[.、:：|｜-]?\s*(.*)$'),
+    RegExp(r'^[【\[]\s*\d{1,4}\s*[】\]]\s*(.*)$'),
+    RegExp(r'^\d{1,4}\s*[.、:：|｜]\s*(.*)$'),
+    RegExp(r'^\d{1,4}\s{1,3}(\S.*)$'),
+  ];
+  final shots = <List<String>>[];
+  List<String>? current;
+  for (final line in lines) {
+    String? rest;
+    for (final re in starts) {
+      rest = re.firstMatch(line)?.group(1);
+      if (rest != null) break;
+    }
+    if (rest != null) {
+      current = [rest];
+      shots.add(current);
+    } else if (current != null) {
+      current.add(line);
+    }
+    // current 为 null：首镜前的表头行，舍弃
+  }
+  if (shots.isEmpty) {
+    return lines
+        .map((line) =>
+            line.replaceFirst(RegExp(r'^\d{1,4}\s*[.、:：|｜]?\s*'), '').trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+  }
+  return shots.map((parts) {
+    final kept = parts.where((part) => part.isNotEmpty).toList();
+    final buffer = StringBuffer();
+    for (var i = 0; i < kept.length; i++) {
+      if (i == 0) {
+        buffer.write(kept[i]);
+      } else if (_shotFieldRe.hasMatch(kept[i])) {
+        buffer.write('｜${kept[i]}');
+      } else {
+        buffer.write(' ${kept[i]}');
+      }
+    }
+    return buffer.toString().trim();
+  }).where((text) => text.isNotEmpty).toList();
+}
+
+/// 分镜追加：AI 结果按镜号解析（表头与字段行不单独成镜），按已有最大镜号续号。
 ///
 /// 返回新内容与新增镜头数；没有可解析的镜头行时原样返回（[added] 为 0）。
 ({String content, int added}) appendStoryboardShots(
@@ -144,13 +203,7 @@ String appendChapterText(String existing, String addition) {
     final value = int.tryParse(match?.group(1) ?? '') ?? 0;
     if (value > maxNo) maxNo = value;
   }
-  final rows = incoming
-      .split('\n')
-      .map((line) => line.trim())
-      .where((line) => line.isNotEmpty)
-      .map((line) => line.replaceFirst(RegExp(r'^\d{1,4}\s*[.、:：|｜]?\s*'), '').trim())
-      .where((line) => line.isNotEmpty)
-      .toList();
+  final rows = parseStoryboardShotBodies(incoming);
   if (rows.isEmpty) return (content: current, added: 0);
   final numbered = <String>[];
   for (var index = 0; index < rows.length; index++) {
@@ -159,6 +212,19 @@ String appendChapterText(String existing, String addition) {
   }
   final merged = [current, numbered.join('\n')].where((v) => v.isNotEmpty).join('\n');
   return (content: merged, added: numbered.length);
+}
+
+/// 整章重做：按镜号解析后从 01 起重新编号，整表替换原分镜
+/// （旧分镜在生成前已由用户确认删除）。
+({String content, int added}) replaceStoryboardShots(String incoming) {
+  final rows = parseStoryboardShotBodies(incoming);
+  if (rows.isEmpty) return (content: '', added: 0);
+  final numbered = <String>[];
+  for (var index = 0; index < rows.length; index++) {
+    final no = (index + 1).toString().padLeft(2, '0');
+    numbered.add('$no ${rows[index]}');
+  }
+  return (content: numbered.join('\n'), added: numbered.length);
 }
 
 extension _FilterNotEmpty on List<String> {

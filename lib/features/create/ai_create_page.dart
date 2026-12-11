@@ -55,6 +55,10 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
   final _requirementCtrl = TextEditingController();
   final _episodeCtrl = TextEditingController(text: '12');
 
+  /// 设定三页轮播（作品 / 题材与集数 / 创作要求）。
+  final _pageCtrl = PageController();
+  int _page = 0;
+
   /// 题材单选（与 PC 端一致：一个题材，可自定义）。
   String _genre = '';
   String? _model;
@@ -92,11 +96,12 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     _ideaCtrl.dispose();
     _requirementCtrl.dispose();
     _episodeCtrl.dispose();
+    _pageCtrl.dispose();
     super.dispose();
   }
 
-  /// 校验设定，返回错误文案；通过返回空串。
-  String _validate() {
+  /// 第 1 页（书名 / 故事灵感）校验，返回错误文案；通过返回空串。
+  String _validateWorks() {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return '请输入书名';
     if (title.length > 100) return '书名最多 100 字';
@@ -107,10 +112,20 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     if (idea.length > BlueprintSetupForm.ideaMaxLength) {
       return '故事灵感最多 ${BlueprintSetupForm.ideaMaxLength} 字';
     }
+    return '';
+  }
+
+  /// 第 2 页（计划集数）校验；题材可空。
+  String _validateEpisodes() {
     final episodes = int.tryParse(_episodeCtrl.text.trim());
     if (episodes == null || episodes < 1 || episodes > 50) {
       return '计划集数请填写 1–50 的整数';
     }
+    return '';
+  }
+
+  /// 第 3 页（你的要求）校验。
+  String _validateRequirement() {
     if (_requirementCtrl.text.trim().length >
         BlueprintSetupForm.requirementMaxLength) {
       return '创作要求最多 ${BlueprintSetupForm.requirementMaxLength} 字';
@@ -118,13 +133,54 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
     return '';
   }
 
+  String _validatePage(int page) => switch (page) {
+        0 => _validateWorks(),
+        1 => _validateEpisodes(),
+        _ => _validateRequirement(),
+      };
+
+  /// 最早出错的页码；全部通过返回 -1。
+  int _firstInvalidPage() {
+    for (var page = 0; page < 3; page++) {
+      if (_validatePage(page).isNotEmpty) return page;
+    }
+    return -1;
+  }
+
+  /// 底部「下一步」：当前页校验通过才翻页；第三页直接生成。
+  void _nextPage() {
+    if (_page >= 2) {
+      _generate();
+      return;
+    }
+    final invalid = _validatePage(_page);
+    if (invalid.isNotEmpty) {
+      showAppToast(context, invalid);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _pageCtrl.nextPage(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  void _prevPage() {
+    FocusScope.of(context).unfocus();
+    _pageCtrl.previousPage(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
+  }
+
   String get _genreText => _genre.trim();
 
   Future<void> _generate() async {
     if (_generating) return;
-    final invalid = _validate();
-    if (invalid.isNotEmpty) {
-      showAppToast(context, invalid);
+    final invalidPage = _firstInvalidPage();
+    if (invalidPage >= 0) {
+      _pageCtrl.jumpToPage(invalidPage);
+      showAppToast(context, _validatePage(invalidPage));
       return;
     }
     if (_quota != null && _quota! < kMinPointsPerEpisode) {
@@ -291,22 +347,19 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
           ],
         );
       default:
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-          children: [
-            BlueprintSetupForm(
-              titleController: _titleCtrl,
-              ideaController: _ideaCtrl,
-              requirementController: _requirementCtrl,
-              episodeController: _episodeCtrl,
-              selectedGenre: _genre,
-              onGenreChanged: (value) => setState(() => _genre = value),
-              selectedModel: _model,
-              onModelChanged: (value) => setState(() => _model = value),
-              selectedSkillId: _skillId,
-              onSkillChanged: (value) => setState(() => _skillId = value),
-            ),
-          ],
+        return BlueprintSetupForm(
+          pageController: _pageCtrl,
+          onPageChanged: (page) => setState(() => _page = page),
+          titleController: _titleCtrl,
+          ideaController: _ideaCtrl,
+          requirementController: _requirementCtrl,
+          episodeController: _episodeCtrl,
+          selectedGenre: _genre,
+          onGenreChanged: (value) => setState(() => _genre = value),
+          selectedModel: _model,
+          onModelChanged: (value) => setState(() => _model = value),
+          selectedSkillId: _skillId,
+          onSkillChanged: (value) => setState(() => _skillId = value),
         );
     }
   }
@@ -338,9 +391,39 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
               ],
             ),
             const SizedBox(height: 8),
-            FilledButton(
-              onPressed: _generate,
-              child: const Text('生成作品资料'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: i == _page ? 14 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color:
+                          i == _page ? AppColors.primary : AppColors.divider,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _page > 0 ? _prevPage : null,
+                    child: const Text('上一步'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _nextPage,
+                    child: Text(_page >= 2 ? '生成作品资料' : '下一步'),
+                  ),
+                ),
+              ],
             ),
           ] else if (_generating)
             FilledButton(

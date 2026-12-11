@@ -4,10 +4,11 @@ import '../../../core/theme/app_colors.dart';
 import '../../ai/widgets/ai_model_selector.dart';
 import '../../ai/widgets/ai_skill_selector.dart';
 
-/// 作品设定页（AI 创作第一步）。
+/// 作品设定页（AI 创作第一步）：三页轮播，可左右滑切换。
 ///
-/// 三段结构对齐原型：1 · 作品（书名 / 故事灵感）、2 · 题材（下拉单选 + 可自由输入）、
-/// 3 · 创作要求（计划集数 / 你的要求 + 模型 + 可展开的「高级参数：导演 Skill」）。
+/// 第 1 页 · 作品（书名 / 故事灵感）、第 2 页 · 题材与集数（下拉单选 + 可自由输入 /
+/// 计划集数）、第 3 页 · 创作要求（你的要求 + 模型 + 可展开的「高级参数：导演 Skill」）。
+/// 宿主通过 [pageController] / [onPageChanged] 感知页码以渲染上一步/下一步按钮组。
 ///
 /// 计划集数是「全季结束集数」，由作者在 1–50 内填写；单集时长仍按 2 分钟兜底。
 /// 分集大纲不在资料阶段生成（每章写作时现生成）。
@@ -24,6 +25,8 @@ class BlueprintSetupForm extends StatefulWidget {
     required this.onModelChanged,
     required this.selectedSkillId,
     required this.onSkillChanged,
+    this.pageController,
+    this.onPageChanged,
     this.enabled = true,
   });
 
@@ -38,6 +41,12 @@ class BlueprintSetupForm extends StatefulWidget {
   final ValueChanged<String?> onModelChanged;
   final int? selectedSkillId;
   final ValueChanged<int?> onSkillChanged;
+
+  /// 三页轮播控制器；不传则表单内部创建。表单需处于有界高度内（如 Expanded）。
+  final PageController? pageController;
+
+  /// 翻页回调（滑到哪页报哪页），宿主据此切换底部按钮组。
+  final ValueChanged<int>? onPageChanged;
   final bool enabled;
 
   /// 题材选项（与 PC v3 `AiCreate.vue` 的 genres 一致，由后端按自由文本接收）。
@@ -65,6 +74,9 @@ class BlueprintSetupForm extends StatefulWidget {
 class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
   bool _advancedOpen = false;
 
+  late final PageController _pageCtrl;
+  late final bool _ownsPageCtrl;
+
   /// 题材单选（与 PC 端 el-select 一致）：预置题材下拉选择，或切到输入态自定义。
   final TextEditingController _genreCtrl = TextEditingController();
   bool _editingGenre = false;
@@ -87,6 +99,8 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
   @override
   void initState() {
     super.initState();
+    _ownsPageCtrl = widget.pageController == null;
+    _pageCtrl = widget.pageController ?? PageController();
     _genreCtrl.text = widget.selectedGenre.trim();
   }
 
@@ -101,6 +115,7 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
   @override
   void dispose() {
     _genreCtrl.dispose();
+    if (_ownsPageCtrl) _pageCtrl.dispose();
     super.dispose();
   }
 
@@ -131,8 +146,20 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PageView(
+      controller: _pageCtrl,
+      onPageChanged: widget.onPageChanged,
+      children: [
+        _worksPage(),
+        _genreEpisodePage(),
+        _requirementPage(),
+      ],
+    );
+  }
+
+  Widget _worksPage() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
         const _SectionLabel('1 · 作品'),
         _SetupCard(
@@ -169,7 +196,15 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
             ],
           ),
         ),
-        const _SectionLabel('2 · 题材', top: 18),
+      ],
+    );
+  }
+
+  Widget _genreEpisodePage() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        const _SectionLabel('2 · 题材'),
         _SetupCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,7 +257,49 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
             ],
           ),
         ),
-        const _SectionLabel('3 · 创作要求', top: 18),
+        const SizedBox(height: 18),
+        _SetupCard(
+          child: _SetupField(
+            label: '计划集数',
+            last: true,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 76,
+                  child: TextField(
+                    controller: widget.episodeController,
+                    enabled: widget.enabled,
+                    maxLength: 2,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(
+                      hintText: '12',
+                      counterText: '',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    '集（1–50），全季结束集数；不是本次生成数量。',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.text3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _requirementPage() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        const _SectionLabel('3 · 创作要求'),
         _SetupCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,36 +316,6 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
                     hintText: '第一集就出现异常线索。人物对白自然，结尾保留一个能推动下一集的悬念。',
                     counterText: '',
                   ),
-                ),
-              ),
-              _SetupField(
-                label: '计划集数',
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 76,
-                      child: TextField(
-                        controller: widget.episodeController,
-                        enabled: widget.enabled,
-                        maxLength: 2,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        textAlign: TextAlign.center,
-                        decoration: const InputDecoration(
-                          hintText: '12',
-                          counterText: '',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        '集（1–50），全季结束集数；不是本次生成数量。',
-                        style: TextStyle(fontSize: 11.5, color: AppColors.text3),
-                      ),
-                    ),
-                  ],
                 ),
               ),
               AiModelSelector(
@@ -326,15 +373,14 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
 }
 
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text, {this.top = 0});
+  const _SectionLabel(this.text);
 
   final String text;
-  final double top;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(2, top, 2, 8),
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
       child: Text(
         text,
         style: const TextStyle(
