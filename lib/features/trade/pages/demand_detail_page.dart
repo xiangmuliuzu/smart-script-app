@@ -127,7 +127,10 @@ class _DemandDetailPageState extends ConsumerState<DemandDetailPage> {
                 if (task.acceptedAt != null)
                   _infoRow('接单时间', _fmtDateTime(task.acceptedAt)),
                 if (task.dueAt != null)
-                  _infoRow('应完成时间', _fmtDateTime(task.dueAt)),
+                  _infoRow('应完成时间', task.isTimerPaused
+                      // 审核暂停期间该截止日尚未顺延（审核耗时在恢复计时时才补回），标注避免读成已到期
+                      ? '${_fmtDateTime(task.dueAt)}（${task.timerPauseLabel}）'
+                      : _fmtDateTime(task.dueAt)),
                 if (task.isOverdue == 1)
                   _infoRow('逾期', '已逾期', valueColor: Colors.red),
                 if (task.tags != null && task.tags!.isNotEmpty)
@@ -560,7 +563,13 @@ class _DemandCountdownBarState extends ConsumerState<DemandCountdownBar> {
     Color color;
     if (active != null && active.isPausedForReview) {
       // 审核期间（AI审核中/待人工验收）计时暂停，不走剩余时间倒计时
-      text = active.isAiReviewing ? 'AI审核中，计时已暂停' : '验收中，计时已暂停';
+      final frozen = active.frozenRemaining;
+      final left = frozen == null
+          ? ''
+          : '（剩余 ${frozen.inHours} 小时 ${frozen.inMinutes % 60} 分）';
+      text = active.isAiReviewing
+          ? 'AI审核中，计时已暂停$left'
+          : '验收中，计时已暂停$left';
       color = active.isAiReviewing ? Colors.purple : AppColors.text2;
     } else if (active != null && active.hasPendingExtend) {
       // 待处理的延时申请同样暂停超时判定（与后端 refreshRoundState 同口径）

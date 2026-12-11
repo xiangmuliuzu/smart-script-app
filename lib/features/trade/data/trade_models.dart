@@ -695,6 +695,9 @@ class DemandTask {
   final int? durationHours;
   final DateTime? dueAt;
   final int? isOverdue;
+  // 当前活动轮：roundPauseAt 非空表示交付审核已冻结本轮计时（dueAt 要等审核结束才补回顺延）
+  final String? roundStatus;
+  final DateTime? roundPauseAt;
   final String? acceptedCreatorName;
   final String? failReason;
   final DateTime? failAt;
@@ -727,6 +730,8 @@ class DemandTask {
     this.durationHours,
     this.dueAt,
     this.isOverdue,
+    this.roundStatus,
+    this.roundPauseAt,
     this.acceptedCreatorName,
     this.failReason,
     this.failAt,
@@ -736,6 +741,21 @@ class DemandTask {
 
   /// 审核态（待审核 / 审核未通过）：不在广场曝光，仅参与方可见。
   bool get isInAudit => DemandStatus.isAuditState(status);
+
+  /// 本轮计时是否处于审核暂停：暂停期间 dueAt 不再走动（审核耗时在恢复时补回），
+  /// 因此列表/卡片不能继续按 dueAt 倒数，否则会显示成“已逾期”。
+  bool get isTimerPaused => roundPauseAt != null && dueAt != null;
+
+  /// 审核暂停期间的冻结剩余时长（= 暂停那一刻的剩余），未暂停返回 null。
+  Duration? get frozenRemaining {
+    if (!isTimerPaused) return null;
+    final remain = dueAt!.difference(roundPauseAt!);
+    return remain.isNegative ? Duration.zero : remain;
+  }
+
+  /// 审核暂停文案：区分 AI 审核中与人工验收，供徽章与倒计时条复用。
+  String get timerPauseLabel =>
+      roundStatus == 'ai_reviewing' ? 'AI审核中·计时已暂停' : '验收中·计时已暂停';
 
   /// 买方能否编辑重交：仅审核态可改，审核通过后只能走平台（后端同口径再校验）。
   bool get isEditableByPublisher => isInAudit;
@@ -790,6 +810,8 @@ class DemandTask {
       dueAt: _parseDateTime(json['dueAt']),
       isOverdue: (json['overdue'] as num?)?.toInt() ??
           (json['isOverdue'] as num?)?.toInt(),
+      roundStatus: json['roundStatus'] as String?,
+      roundPauseAt: _parseDateTime(json['roundPauseAt']),
       acceptedCreatorName: json['acceptedCreatorName'] as String?,
       failReason: json['failReason'] as String?,
       failAt: _parseDateTime(json['failAt']),
@@ -1014,6 +1036,19 @@ class DemandStage {
   /// 本轮是否处于审核暂停计时（AI审核中/待人工验收，审核耗时均不计入时限）。
   bool get isPausedForReview =>
       status == 'submitted' || status == 'ai_reviewing';
+
+  /// 审核暂停期间的冻结剩余时长：剩余 = 本轮截止 − 计时冻结的那一刻。
+  /// AI 审核中用提交时刻（dueAt 未动）；转人工验收时后端已把 AI 耗时补回 dueAt，
+  /// 故用 aiReviewedAt，两段相加即整段审核时长，结果与提交那一刻的剩余一致。
+  Duration? get frozenRemaining {
+    if (!isPausedForReview || dueAt == null) return null;
+    final pauseAt = status == 'ai_reviewing'
+        ? (submittedAt ?? aiReviewedAt)
+        : (aiReviewedAt ?? submittedAt);
+    if (pauseAt == null) return null;
+    final remain = dueAt!.difference(pauseAt);
+    return remain.isNegative ? Duration.zero : remain;
+  }
 
   /// 是否处于 AI 审核中（后台跑完前不可交付/不可验收/不可延期）。
   bool get isAiReviewing => status == 'ai_reviewing';

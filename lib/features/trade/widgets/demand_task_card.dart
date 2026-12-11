@@ -284,9 +284,12 @@ class _DeadlineBadgeState extends State<_DeadlineBadge> {
   DemandTask get task => widget.task;
 
   /// 仅"进行中且未逾期且有应完成时间"时存在实时倒计时，需周期刷新；
-  /// 其余（待接单按天粒度、终态）不启动定时器，避免整屏卡片无谓重建。
+  /// 其余（待接单按天粒度、终态、审核暂停）不启动定时器，避免整屏卡片无谓重建。
   bool get _needsTick =>
-      task.status == DemandStatus.inProgress && task.dueAt != null && task.isOverdue != 1;
+      task.status == DemandStatus.inProgress &&
+      task.dueAt != null &&
+      task.isOverdue != 1 &&
+      !task.isTimerPaused;
 
   @override
   void initState() {
@@ -315,6 +318,19 @@ class _DeadlineBadgeState extends State<_DeadlineBadge> {
     if (status == DemandStatus.inProgress) {
       final due = task.dueAt;
       if (due == null) return const _DeadlineInfo('进行中', _DeadlineTone.neutral);
+      // 审核暂停：dueAt 冻结不动，剩余取暂停那一刻的值，禁止继续倒数成"已逾期"
+      if (task.isTimerPaused) {
+        final f = task.frozenRemaining!;
+        final fh = f.inHours;
+        final left = fh >= 24
+            ? '剩 ${fh ~/ 24} 天'
+            : fh > 0
+                ? '剩 $fh 小时'
+                : f.inMinutes > 0
+                    ? '剩 ${f.inMinutes} 分'
+                    : '时限已用完';
+        return _DeadlineInfo('计时暂停 · $left', _DeadlineTone.neutral);
+      }
       final remain = due.difference(DateTime.now());
       if (remain.isNegative) return const _DeadlineInfo('已逾期', _DeadlineTone.overdue);
       final h = remain.inHours;
