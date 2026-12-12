@@ -16,7 +16,7 @@ void main() {
   final pay = find.widgetWithText(FilledButton, '付款 ¥200.00');
   final cancel = find.widgetWithText(OutlinedButton, '取消订单');
 
-  testWidgets('payment is wider than cancel in the fixed footer',
+  testWidgets('signed order offers payment without cancellation',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 480);
@@ -27,6 +27,15 @@ void main() {
       expect(find.descendant(of: details, matching: find.text(label)),
           findsOneWidget);
     }
+    expect(cancel, findsNothing);
+    expect(pay, findsOneWidget);
+  });
+
+  testWidgets('unsigned payment is wider than cancel in the fixed footer', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 480);
+    addTearDown(tester.view.reset);
+    await _openOrder(tester, status: OrderStatus.paying, signed: false);
     final payRect = tester.getRect(pay);
     final cancelRect = tester.getRect(cancel);
     expect(payRect.width, greaterThan(cancelRect.width));
@@ -83,6 +92,7 @@ Future<void> _openOrder(
   WidgetTester tester, {
   required String status,
   int userId = 1,
+  bool signed = true,
   CopyrightDelivery? delivery,
 }) async {
   await tester.pumpWidget(
@@ -93,13 +103,13 @@ Future<void> _openOrder(
               orderId: 42,
               buyerId: 1,
               sellerId: 2,
-              contractId: 15,
+              contractId: signed ? 15 : null,
               amount: 20000,
               status: status,
               workTitle: '测试作品',
             )),
         contractByOrderProvider(42).overrideWith(
-          (ref) async => const ContractDetail(
+          (ref) async => !signed ? null : const ContractDetail(
             contractId: 15,
             status: ContractStatus.completed,
             content: '<p>合同内容</p>',

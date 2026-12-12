@@ -241,6 +241,8 @@ void main() {
       await _pumpCreateFeedback(tester, api);
 
       await tester.enterText(find.byType(TextField).first, '太短');
+      await tester.ensureVisible(find.text('提交'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('提交'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -270,6 +272,8 @@ void main() {
       await _pumpCreateFeedback(tester, api);
 
       await tester.enterText(find.byType(TextField).first, '这是一个足够长的反馈内容描述');
+      await tester.ensureVisible(find.text('提交'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('提交'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));

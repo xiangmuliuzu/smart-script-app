@@ -352,7 +352,7 @@ void main() {
           'realNameRequired': !u.isRealNameApproved,
         };
 
-    testWidgets('已登录未实名：身份卡片展示「需先完成实名认证」且作品可移出书架', (tester) async {
+    testWidgets('已登录未实名：身份卡片展示「需先完成实名认证」且已购作品不可移出', (tester) async {
       final api = ScriptedApi();
       await pumpShelf(tester, api, user: notVerifiedUser, shelfPayload: shelfOf(notVerifiedUser));
 
@@ -363,7 +363,7 @@ void main() {
       expect(find.text('需先完成实名认证'), findsOneWidget);
       expect(find.text('已开放（实名通过）'), findsNothing);
       expect(find.text('示例剧本·长夜'), findsOneWidget);
-      expect(find.byTooltip('移出书架'), findsOneWidget);
+      expect(find.byTooltip('移出书架'), findsNothing);
     });
 
     testWidgets('已实名：身份卡片展示「已开放（实名通过）」', (tester) async {
@@ -374,23 +374,16 @@ void main() {
       expect(find.text('需先完成实名认证'), findsNothing, reason: '已实名不应再显示实名引导');
     });
 
-    testWidgets('移出书架：调用删除接口并回到空态', (tester) async {
+    testWidgets('书架无购买记录时展示空态和身份摘要', (tester) async {
       final api = ScriptedApi();
-      await pumpShelf(tester, api, user: verifiedUser, shelfPayload: shelfOf(verifiedUser));
-      // 移出后的列表响应：空书架，载荷仍带身份摘要
-      api.reply('/content/shelf', Envelope.ok({
+      await pumpShelf(tester, api, user: verifiedUser, shelfPayload: {
         ...shelfOf(verifiedUser),
         'list': const <Object?>[],
         'total': 0,
-      }));
-
-      await tester.tap(find.byTooltip('移出书架'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('已移出书架'), findsOneWidget);
-      expect(api.countOf('/content/shelf/1'), 1,
-          reason: '移出应走作品维度接口（DELETE /content/shelf/{workId}）');
+      });
+      expect(find.text('暂无已购作品，去书城看看'), findsOneWidget);
+      expect(find.text('已开放（实名通过）'), findsOneWidget);
+      expect(api.countOf('/content/shelf/1'), 0);
     });
 
     testWidgets('书架数据归属取自服务端身份（请求不携带 userId）', (tester) async {

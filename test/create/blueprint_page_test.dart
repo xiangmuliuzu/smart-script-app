@@ -126,7 +126,7 @@ void main() {
     expect(find.text('开盘母带'), findsOneWidget);
     expect(find.text('沈默'), findsWidgets);
     expect(find.text('林知夏'), findsWidgets);
-    expect(find.text('确认，开始创作'), findsOneWidget);
+    expect(find.text('只确认资料，逐集创作'), findsOneWidget);
   });
 
   testWidgets('人物卡可跳人物档案页', (tester) async {
@@ -377,7 +377,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('确认，开始创作'));
+    await tester.tap(find.text('只确认资料，逐集创作'));
     await tester.pumpAndSettle();
 
     final post = api.requests

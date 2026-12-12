@@ -12,6 +12,7 @@ const _work = {
   'workId': 7,
   'title': '联调作品',
   'status': 'draft',
+  'copyrightRegistrationStatus': 'registered',
   'price': 100,
   'priceNonExclusive': 100,
   'priceExclusive': 200,
@@ -19,7 +20,7 @@ const _work = {
 };
 
 Finder _tierField(int index) => find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == '价格（元）',
+      (w) => w is TextField && w.decoration?.hintText == '请输入价格',
     ).at(index);
 
 Future<void> _openSettings(WidgetTester tester, ScriptedApi api,
@@ -40,7 +41,7 @@ Future<void> _openSettings(WidgetTester tester, ScriptedApi api,
       ),
     ),
   ));
-  await tester.scrollUntilVisible(find.text('合作定价'), 200,
+  await tester.scrollUntilVisible(find.text(work == null ? '授权定价' : '作品定价'), 200,
       scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
@@ -57,9 +58,9 @@ void main() {
   testWidgets('三档价格从作品详情预填', (tester) async {
     final api = ScriptedApi();
     await _openSettings(tester, api);
-    expect(find.text('100.0'), findsOneWidget);
-    expect(find.text('200.0'), findsOneWidget);
-    expect(find.text('300.0'), findsOneWidget);
+    expect(find.text('100'), findsOneWidget);
+    expect(find.text('200'), findsOneWidget);
+    expect(find.text('300'), findsOneWidget);
   });
 
   testWidgets('修改档位后保存，A 套 PUT 同时携带三档价格', (tester) async {
@@ -73,9 +74,9 @@ void main() {
     expect(find.text('保存成功'), findsOneWidget);
     final put = api.requests.singleWhere((r) => r.method == 'PUT');
     expect(put.path, '/users/me/works/7');
-    expect(put.data['priceNonExclusive'], 100);
-    expect(put.data['priceExclusive'], 260);
-    expect(put.data['priceAdaptation'], 300);
+    final tiers = put.data['licensePrices'] as List;
+    expect(tiers.map((tier) => tier['price']), [100, 260, 300]);
+    expect(tiers[1]['licenseName'], '独家授权');
     expect(put.data['title'], '联调作品');
   });
 
@@ -84,7 +85,7 @@ void main() {
     await _openSettings(tester, api);
     await tester.enterText(_tierField(1), '');
     await _tapSave(tester);
-    expect(find.text('请填写独家授权价格'), findsOneWidget);
+    expect(find.text('请填写「独家授权」的价格'), findsOneWidget);
     expect(api.requests.where((r) => r.method == 'PUT'), isEmpty);
   });
 
@@ -93,7 +94,7 @@ void main() {
     await _openSettings(tester, api);
     await tester.enterText(_tierField(1), '260.999');
     await _tapSave(tester);
-    expect(find.text('独家授权价格须为 0 到 9999999999.99，最多两位小数'),
+    expect(find.text('「独家授权」价格须为 0 到 9999999999.99，最多两位小数'),
         findsOneWidget);
     expect(api.requests.where((r) => r.method == 'PUT'), isEmpty);
   });
@@ -121,6 +122,7 @@ void main() {
     expect(find.text('保存成功'), findsOneWidget);
     final put = api.requests.singleWhere((r) => r.method == 'PUT');
     expect(put.data['title'], '新标题');
+    expect(put.data.containsKey('licensePrices'), false);
     expect(put.data.containsKey('priceNonExclusive'), false);
     expect(put.data.containsKey('priceExclusive'), false);
     expect(put.data.containsKey('priceAdaptation'), false);

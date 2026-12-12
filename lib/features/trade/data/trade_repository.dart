@@ -132,9 +132,9 @@ class TradeRepository {
   }
 
   /// 接受报价（APP端）。
-  Future<Map<String, dynamic>> appAcceptQuote(int quoteId) async {
+  Future<Map<String, dynamic>> appAcceptQuote(int quoteId, int expectedPriceFen) async {
     final data = await _api.put<Map<String, dynamic>>(
-      ApiEndpoints.appQuoteAccept(quoteId),
+      '${ApiEndpoints.appQuoteAccept(quoteId)}?expectedPriceFen=$expectedPriceFen',
       parser: _mapParser,
     );
     if (data == null) throw ApiException('接受报价失败');

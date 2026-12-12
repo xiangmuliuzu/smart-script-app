@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:script_app/core/network/api_client.dart';
 import 'package:script_app/core/network/api_exception.dart';
 import 'package:script_app/features/ai/data/ai_models.dart';
 import 'package:script_app/features/ai/data/ai_providers.dart';
@@ -21,7 +22,7 @@ import 'package:script_app/features/create/pages/chapter_write_page.dart';
 import '../support/scripted_api.dart';
 
 /// 可控假仓库：大纲/写作/润色返回预设文本并记录调用。
-class _FakeAiRepository implements AiRepository {
+class _FakeAiRepository extends AiRepository {
   _FakeAiRepository({
     this.outlineText = '第一幕：跌落谷底\n第二幕：逆袭崛起',
     this.writeContent = '夜色里，他站在落地窗前，沉默良久。',
@@ -29,7 +30,7 @@ class _FakeAiRepository implements AiRepository {
     this.shouldFail = false,
     this.ledger = const {},
     this.writeTruncated = false,
-  });
+  }) : super(ApiClient(ScriptedApi().buildDio()));
 
   final String outlineText;
   final String writeContent;

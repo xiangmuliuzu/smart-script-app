@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/scripted_api.dart';
+import 'package:script_app/core/network/api_client.dart';
 import 'package:script_app/core/network/api_exception.dart';
 import 'package:script_app/features/ai/ai_outline_page.dart';
 import 'package:script_app/features/ai/ai_polish_page.dart';
@@ -20,14 +22,14 @@ import 'package:script_app/features/welfare/data/welfare_models.dart';
 import 'package:script_app/features/welfare/data/welfare_providers.dart';
 
 /// 可控的假仓库：只对创作三方法返回预设结果，其余方法用不到。
-class _FakeAiRepository implements AiRepository {
+class _FakeAiRepository extends AiRepository {
   _FakeAiRepository({
     this.writeContent = '夜色里，他站在落地窗前，沉默良久。',
     this.outlineText = '第一幕：跌入谷底\n第二幕：逆袭崛起\n第三幕：登顶巅峰',
     this.polishContent = '【润色】夜色如墨，他立于落地窗前，久久无言。',
     this.shouldFail = false,
     this.quotaInsufficient = false,
-  });
+  }) : super(ApiClient(ScriptedApi().buildDio()));
 
   final String writeContent;
   final String outlineText;

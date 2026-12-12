@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 
@@ -33,6 +34,12 @@ class CertificateDownloadHelper {
   /// 测试注入：打开本地文件（默认走 url_launcher）。
   @visibleForTesting
   static Future<bool> Function(Uri uri)? debugOpenFile;
+
+  Future<bool> openFile(File file) {
+    final uri = Uri.file(file.path);
+    return debugOpenFile?.call(uri) ??
+        launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
 
   static const MethodChannel _fileChannel =
       MethodChannel('smartscript/native_file');

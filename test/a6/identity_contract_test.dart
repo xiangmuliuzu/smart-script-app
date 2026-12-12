@@ -131,7 +131,7 @@ void main() {
       'workId': 1,
       'title': '示例剧本·长夜',
       'authorName': '示例作者甲',
-      'genreName': '都市',
+      'tags': [{'tagId': 1, 'tagName': '都市'}],
       'wordCount': 128000,
       'isFree': '1',
       'price': 0,
@@ -139,7 +139,7 @@ void main() {
     });
     expect(work.workId, 1);
     expect(work.title, '示例剧本·长夜');
-    expect(work.genreName, '都市');
+    expect(work.tags.single.tagName, '都市');
     expect(work.isFree, isTrue, reason: 'tinyint 字符串 1 表示免费');
     expect(work.priceLabel, '免费');
     expect(work.rating, 4.5);

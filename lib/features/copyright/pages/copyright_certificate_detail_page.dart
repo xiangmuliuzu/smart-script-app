@@ -4,7 +4,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../shared/widgets/common_views.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/certificate_download_helper.dart';
@@ -66,9 +65,7 @@ class _CopyrightCertificateDetailPageState
 
       var opened = false;
       try {
-        final open = CertificateDownloadHelper.debugOpenFile ??
-            ((uri) => launchUrl(uri, mode: LaunchMode.externalApplication));
-        opened = await open(Uri.file(file.path));
+        opened = await helper.openFile(file);
       } catch (_) {
         // 模拟器/无 PDF 阅读器时仍视为下载成功。
       }

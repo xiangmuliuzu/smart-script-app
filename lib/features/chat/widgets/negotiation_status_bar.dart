@@ -47,7 +47,10 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
 
     return quoteAsync.when(
       loading: () => const SizedBox.shrink(),
-      error: (_, __) => const SizedBox.shrink(),
+      error: (_, __) => TextButton(
+        onPressed: () => ref.invalidate(latestQuoteProvider(inquiryId)),
+        child: const Text('最新报价加载失败，点击重试'),
+      ),
       data: (quote) => _buildContent(context, quote),
     );
   }
@@ -133,7 +136,7 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: _isAccepting ? null : () => _acceptQuote(context, quote!.quoteId!),
+                onPressed: _isAccepting ? null : () => _acceptQuote(context, quote!.quoteId!, amountFen),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.success,
                   foregroundColor: Colors.white,
@@ -192,7 +195,7 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
   }
 
   bool _canAccept(Quote? quote) {
-    if (quote == null) return false;
+    if (quote == null || quote.quoteId == null || (quote.amount ?? 0) <= 0) return false;
     if (quote.status == 'pending' && isBuyer) return true;
     if (quote.status == 'pending_seller' && isSeller) return true;
     return false;
@@ -225,11 +228,11 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
     }
   }
 
-  Future<void> _acceptQuote(BuildContext context, int quoteId) async {
+  Future<void> _acceptQuote(BuildContext context, int quoteId, int amountFen) async {
     if (_isAccepting) return;
     setState(() { _isAccepting = true; });
     try {
-      final result = await ref.read(tradeRepositoryProvider).appAcceptQuote(quoteId);
+      final result = await ref.read(tradeRepositoryProvider).appAcceptQuote(quoteId, amountFen);
       if (context.mounted) {
         final orderId = result['orderId'] as int?;
         if (orderId != null) {
@@ -243,7 +246,10 @@ class _NegotiationStatusBarState extends ConsumerState<NegotiationStatusBar> {
         ref.invalidate(latestQuoteProvider(inquiryId));
       }
     } catch (e) {
-      if (context.mounted) showAppToast(context, '操作失败：$e');
+      if (context.mounted) {
+        ref.invalidate(latestQuoteProvider(inquiryId));
+        showAppToast(context, '操作失败：$e');
+      }
     } finally {
       if (mounted) setState(() { _isAccepting = false; });
     }
