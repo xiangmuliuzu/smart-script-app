@@ -9,7 +9,6 @@ import '../../../core/theme/app_colors.dart';
 ///
 /// - [CharacterPortrait]：竖版人物立绘（渐变底 + 矢量人物），人物卡 / 档案头卡使用；
 /// - [CharacterAvatarChip]：圆形头像（关系图节点 / 本章出场胶囊）；
-/// - [ThreeViewPanel]：正面 / 侧面 / 背面三视图线稿（与 PC v3 `ThreeViewGlyph` 同版式）；
 /// - [ItemArtwork]：深色底物品图形（与 PC v3 `ItemGlyph` 同线稿）；
 /// - [RelationBoard]：人物关系图（实线信任 / 虚线隐瞒，点节点看档案）。
 ///
@@ -185,89 +184,6 @@ class CharacterAvatarChip extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => placeholder,
               ),
-      ),
-    );
-  }
-}
-
-/// 三视图：正面 / 侧面 / 背面（线稿，保持与 PC v3 同一造型）。
-class ThreeViewPanel extends StatelessWidget {
-  const ThreeViewPanel({
-    super.key,
-    required this.name,
-    required this.index,
-    this.height = 150,
-  });
-
-  final String name;
-  final int index;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = blueprintColorAt(index);
-    return Row(
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: _ThreeViewCell(
-              caption: const ['正面', '侧面', '背面'][i],
-              view: i,
-              color: color,
-              height: height,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ThreeViewCell extends StatelessWidget {
-  const _ThreeViewCell({
-    required this.caption,
-    required this.view,
-    required this.color,
-    required this.height,
-  });
-
-  final String caption;
-  final int view;
-  final Color color;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFF3F4F6), Color(0xFFE7E9EC)],
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            bottom: 18,
-            child: CustomPaint(
-              painter: _ThreeViewPainter(view: view, color: color),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 5,
-            child: Text(
-              caption,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 10, color: AppColors.text3),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -835,19 +751,6 @@ class _DashLinePainter extends CustomPainter {
       oldDelegate.dash != dash;
 }
 
-class RelationBoardEmpty extends StatelessWidget {
-  const RelationBoardEmpty({super.key, required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => _RelationEmpty(
-        text: text,
-        showLegend: true,
-        legendLeft: '合作 / 信任',
-        legendRight: '质疑 / 隐瞒',
-      );
-}
-
 class _RelationEmpty extends StatelessWidget {
   const _RelationEmpty({
     required this.text,
@@ -1184,99 +1087,4 @@ class _PortraitPainter extends CustomPainter {
       oldDelegate.background != background ||
       oldDelegate.longHair != longHair ||
       oldDelegate.portraitOnly != portraitOnly;
-}
-
-/// 三视图线稿（正面 / 侧面 / 背面），与 PC v3 `ThreeViewGlyph` 同一造型。
-class _ThreeViewPainter extends CustomPainter {
-  _ThreeViewPainter({required this.view, required this.color});
-
-  /// 0 正面 / 1 侧面 / 2 背面。
-  final int view;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const design = Size(120, 200);
-    final scale =
-        math.min(size.width / design.width, size.height / design.height);
-    canvas.save();
-    canvas.translate(
-      (size.width - design.width * scale) / 2,
-      (size.height - design.height * scale) / 2,
-    );
-    canvas.scale(scale);
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    if (view == 1) {
-      canvas
-        ..drawCircle(const Offset(62, 30), 16, paint)
-        ..drawPath(
-          Path()
-            ..moveTo(79, 27)
-            ..lineTo(88, 33)
-            ..lineTo(79, 39),
-          paint,
-        )
-        ..drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTWH(50, 62, 22, 62), const Radius.circular(10)),
-          paint,
-        )
-        ..drawLine(const Offset(56, 70), const Offset(46, 120), paint)
-        ..drawLine(const Offset(58, 124), const Offset(48, 188), paint)
-        ..drawLine(const Offset(66, 126), const Offset(62, 188), paint);
-    } else if (view == 2) {
-      canvas
-        ..drawCircle(const Offset(60, 30), 16, paint)
-        ..drawPath(
-          Path()
-            ..moveTo(46, 24)
-            ..quadraticBezierTo(60, 10, 74, 24),
-          paint,
-        )
-        ..drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTWH(42, 62, 36, 62), const Radius.circular(11)),
-          paint,
-        )
-        ..drawLine(const Offset(44, 70), const Offset(32, 120), paint)
-        ..drawLine(const Offset(76, 70), const Offset(88, 120), paint)
-        ..drawLine(const Offset(52, 124), const Offset(48, 188), paint)
-        ..drawLine(const Offset(68, 124), const Offset(72, 188), paint);
-      final spine = Paint()
-        ..color = color.withOpacity(0.45)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(const Offset(60, 66), const Offset(60, 120), spine);
-    } else {
-      canvas
-        ..drawCircle(const Offset(60, 30), 16, paint)
-        ..drawRRect(
-          RRect.fromRectAndRadius(
-              const Rect.fromLTWH(42, 62, 36, 62), const Radius.circular(11)),
-          paint,
-        )
-        ..drawLine(const Offset(44, 70), const Offset(32, 120), paint)
-        ..drawLine(const Offset(76, 70), const Offset(88, 120), paint)
-        ..drawLine(const Offset(52, 124), const Offset(48, 188), paint)
-        ..drawLine(const Offset(68, 124), const Offset(72, 188), paint);
-      final detail = Paint()
-        ..color = color.withOpacity(0.5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(const Offset(52, 74), const Offset(68, 74), detail);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _ThreeViewPainter oldDelegate) =>
-      oldDelegate.view != view || oldDelegate.color != color;
 }

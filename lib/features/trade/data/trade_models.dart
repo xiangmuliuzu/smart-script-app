@@ -47,32 +47,6 @@ class InquiryStatus {
   }
 }
 
-/// 报价状态
-class QuoteStatus {
-  static const String pending = 'pending'; // 待回复
-  static const String pendingSeller = 'pending_seller'; // 待卖方确认
-  static const String accepted = 'accepted'; // 已接受
-  static const String rejected = 'rejected'; // 已拒绝
-  static const String expired = 'expired'; // 已过期
-
-  static String label(String? status) {
-    switch (status) {
-      case pending:
-        return '待回复';
-      case pendingSeller:
-        return '待卖方确认';
-      case accepted:
-        return '已接受';
-      case rejected:
-        return '已拒绝';
-      case expired:
-        return '已过期';
-      default:
-        return '未知';
-    }
-  }
-}
-
 /// 订单状态（对齐后端状态机：confirmed(签合同) →双方签完自动→ paying →买方付款→ delivering →买方确认收货→ completed）
 class OrderStatus {
   static const String confirmed = 'confirmed'; // 已确认（待双方签署合同）
@@ -148,23 +122,6 @@ class LicenseType {
       default:
         // 作者自定义档位存的是后端生成的 key（以 c 开头），与企业端同口径
         return type.startsWith('c') ? '自定义授权' : type;
-    }
-  }
-}
-
-/// 报价方
-class QuoteRole {
-  static const String buyer = 'buyer'; // 买方出价
-  static const String seller = 'seller'; // 卖方出价
-
-  static String label(String? role) {
-    switch (role) {
-      case buyer:
-        return '买方出价';
-      case seller:
-        return '卖方出价';
-      default:
-        return '未知';
     }
   }
 }
@@ -391,82 +348,6 @@ class Order {
     if (amount == null) return '-';
     return '¥${(amount! / 100).toStringAsFixed(2)}';
   }
-}
-
-class BillRecord {
-  final int? billId;
-  final String? billNo;
-  final String? billType;
-  final int? amount; // 分
-  final int? balanceAfter; // 分
-  final String? relatedType;
-  final int? relatedId;
-  final String? remark;
-  final DateTime? createdAt;
-  final String? orderNo;
-  final String? workTitle;
-
-  /// 验收轮次（仅 relatedType=demand_stage 的任务逐轮放款有值）
-  final int? stageOrder;
-
-  BillRecord({
-    this.billId,
-    this.billNo,
-    this.billType,
-    this.amount,
-    this.balanceAfter,
-    this.relatedType,
-    this.relatedId,
-    this.remark,
-    this.createdAt,
-    this.orderNo,
-    this.workTitle,
-    this.stageOrder,
-  });
-
-  factory BillRecord.fromJson(Map<String, dynamic> json) {
-    return BillRecord(
-      billId: json['billId'] as int?,
-      billNo: json['billNo'] as String?,
-      billType: json['billType'] as String?,
-      amount: (json['amount'] as num?)?.toInt(),
-      balanceAfter: (json['balanceAfter'] as num?)?.toInt(),
-      relatedType: json['relatedType'] as String?,
-      relatedId: json['relatedId'] as int?,
-      remark: json['remark'] as String?,
-      createdAt: _parseDateTime(json['createdAt']),
-      orderNo: json['orderNo'] as String?,
-      workTitle: json['workTitle'] as String?,
-      stageOrder: (json['stageOrder'] as num?)?.toInt(),
-    );
-  }
-
-  String get amountYuan {
-    if (amount == null) return '-';
-    final prefix = amount! >= 0 ? '+' : '';
-    return '$prefix¥${(amount! / 100).toStringAsFixed(2)}';
-  }
-
-  String get typeLabel {
-    switch (billType) {
-      case 'income':
-        return fromDemandStage ? '任务轮次收益' : '订单收入';
-      case 'withdraw':
-        return '提现支出';
-      case 'freeze':
-        return '冻结';
-      case 'settle':
-        return '结算';
-      default:
-        return '未知';
-    }
-  }
-
-  /// 该笔收入是否来自征集任务的逐轮放款。
-  bool get fromDemandStage => relatedType == 'demand_stage';
-
-  /// 任务轮次副标题片段，例如「第2轮」。
-  String? get roundLabel => stageOrder != null ? '第$stageOrder轮' : null;
 }
 
 class ContractDetail {

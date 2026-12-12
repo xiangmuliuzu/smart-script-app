@@ -51,16 +51,6 @@ class WelfareRepository {
     return _parseList(data, 'ads', AdTask.fromJson);
   }
 
-  /// 积分兑换 AI 次数记录。
-  Future<List<ExchangeRecord>> exchangeRecords(int userId) async {
-    final data = await _api.get<Map<String, dynamic>>(
-      '/welfare/ai/quota/exchange-records',
-      query: {'userId': userId},
-      parser: _map,
-    );
-    return _parseList(data, 'records', ExchangeRecord.fromJson);
-  }
-
   /// 充值页配置（换算比例 / 档位 / 支付渠道 / 当前余额）。
   Future<RechargeConfig> rechargeConfig(int userId) async {
     final data = await _api.get<Map<String, dynamic>>(

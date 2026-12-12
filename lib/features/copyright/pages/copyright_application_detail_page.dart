@@ -1524,7 +1524,7 @@ class _CopyrightApplicationDetailPageState
 
   Future<void> _pickAndUploadDeliveryFile(String fileType) async {
     try {
-      final picked = await NativeFilePicker.pickAny(filenamePrefix: fileType);
+      final picked = await NativeFilePicker.pickAny();
       if (picked == null) return;
       showAppToast(context, '正在上传...');
       final url = await ref.read(copyrightProvider).apiService.uploadMaterialFileBytes(

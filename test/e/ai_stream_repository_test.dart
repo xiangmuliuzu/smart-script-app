@@ -11,7 +11,6 @@ import 'package:script_app/features/ai/data/ai_models.dart';
 import 'package:script_app/features/ai/data/ai_repository.dart';
 import 'package:script_app/features/ai/data/ai_providers.dart';
 import 'package:script_app/features/ai/ai_polish_page.dart';
-import 'package:script_app/features/ai/widgets/ai_inline_panel.dart';
 
 class _StreamApi extends ApiClient {
   _StreamApi(this.stream) : super(Dio());
@@ -25,11 +24,6 @@ class _StreamApi extends ApiClient {
 void main() {
   for (final entry in <(Widget, String)>[
     (const AiPolishPage(), '开始润色'),
-    (
-      Scaffold(
-          body: SingleChildScrollView(child: AiInlinePanel(onInsert: (_) {}))),
-      '生成'
-    ),
   ]) {
     testWidgets(
         '${entry.$1.runtimeType} shows the first chunk while generation is pending',

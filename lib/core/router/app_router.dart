@@ -105,7 +105,6 @@ import '../../features/trade/pages/quote_records_page.dart';
 import '../../features/trade/pages/order_contract_page.dart';
 import '../../features/trade/pages/order_detail_page.dart';
 import '../../features/trade/pages/contract_sign_page.dart';
-import '../../features/trade/pages/income_overview_page.dart';
 import '../../features/trade/pages/task_square_page.dart';
 import '../../features/trade/pages/demand_detail_page.dart';
 import '../../features/trade/pages/demand_post_page.dart';
@@ -330,7 +329,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: RoutePath.recommendList,
-        name: 'recommendList',
+        name: RouteName.recommendList,
         builder: (context, state) => const RecommendListPage(),
       ),
       GoRoute(
@@ -739,11 +738,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const TradeSessionListPage(),
       ),
       GoRoute(
-        path: RoutePath.incomeOverview,
-        name: RouteName.incomeOverview,
-        builder: (_, __) => const IncomeOverviewPage(),
-      ),
-      GoRoute(
         path: RoutePath.sourcingAgent,
         name: RouteName.sourcingAgent,
         builder: (_, __) => const SourcingAgentPage(),
@@ -769,15 +763,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       // ===== 报价/议价 =====
-      // TODO: QuoteCreatePage 页面未创建，暂时注释
-      // GoRoute(
-      //   path: RoutePath.quoteCreate,
-      //   name: RouteName.quoteCreate,
-      //   builder: (context, state) => QuoteCreatePage(
-      //     inquiryId: int.tryParse(state.uri.queryParameters['inquiryId'] ?? '') ?? 0,
-      //     workTitle: state.uri.queryParameters['workTitle'],
-      //   ),
-      // ),
       GoRoute(
         path: RoutePath.quoteList,
         name: RouteName.quoteList,

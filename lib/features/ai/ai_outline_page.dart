@@ -507,10 +507,9 @@ class _ResultCard extends StatelessWidget {
 }
 
 class _Label extends StatelessWidget {
-  const _Label({required this.text, this.required = false});
+  const _Label({required this.text});
 
   final String text;
-  final bool required;
 
   @override
   Widget build(BuildContext context) {
@@ -521,9 +520,6 @@ class _Label extends StatelessWidget {
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppColors.text1)),
-        if (required)
-          const Text(' *',
-              style: TextStyle(color: AppColors.danger, fontSize: 14)),
       ],
     );
   }

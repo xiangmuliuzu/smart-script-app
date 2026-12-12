@@ -86,10 +86,6 @@ class CopyrightApiService {
     return CopyrightPayOrder.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
-  /// 兼容旧调用：内部转 createPayOrder
-  Future<CopyrightPayOrder> submitApplication(CopyrightApplyDTO dto) =>
-      createPayOrder(dto);
-
   /// 驳回后重新缴费下单
   ///
   /// POST /content/copyright/application/pay-order/resubmit
@@ -101,10 +97,6 @@ class CopyrightApiService {
     );
     return CopyrightPayOrder.fromJson(Map<String, dynamic>.from(data as Map));
   }
-
-  /// 兼容旧调用
-  Future<CopyrightPayOrder> resubmitApplication(CopyrightResubmitDTO dto) =>
-      createResubmitPayOrder(dto);
 
   /// 临时直付：跳过支付宝沙箱，直接履约并提交第三方（开发默认开启）
   ///
@@ -295,34 +287,6 @@ class CopyrightApiService {
   /// 走创作域既有接口 GET /users/me/works（不传 pageNum 时 data 为数组）。
   /// 旧路径 /content/works/my-list 后端不存在，会导致静默空列表、下拉“点不动”。
   // ==================== 文件上传 ====================
-
-  /// 上传申请材料文件（基于文件路径）
-  ///
-  /// POST /content/upload
-  /// 复用内容模块的文件上传接口
-  Future<String> uploadMaterialFile({
-    required String filePath,
-    required String fileName,
-  }) async {
-    // 使用 Dio 的 FormData 和 MultipartFile
-    final formData = FormData.fromMap({
-      'file': await MultipartFile.fromFile(filePath, filename: fileName),
-      'type': 'copyright_material',
-    });
-
-    final data = await _client.upload<Map<String, dynamic>>(
-      '/content/upload',
-      formData: formData,
-      parser: (raw) => raw as Map<String, dynamic>,
-    );
-
-    final url = data?['url'] as String?;
-    if (url == null || url.isEmpty) {
-      throw Exception('文件上传失败');
-    }
-
-    return url;
-  }
 
   /// 上传申请材料文件（基于字节数组）
   ///

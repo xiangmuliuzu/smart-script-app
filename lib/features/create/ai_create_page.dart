@@ -10,7 +10,6 @@ import '../ai/ai_quota_dialog.dart';
 import '../welfare/data/welfare_providers.dart';
 import 'data/blueprint_models.dart';
 import 'data/blueprint_providers.dart';
-import 'pages/blueprint_page.dart';
 import 'widgets/blueprint_generation_view.dart';
 import 'widgets/blueprint_setup_form.dart';
 
@@ -466,15 +465,3 @@ class _AiCreatePageState extends ConsumerState<AiCreatePage> {
 Future<void> openWorkBlueprint(BuildContext context, int workId, {String? title}) {
   return context.push(RoutePath.aiBlueprintUrl(workId: workId, title: title));
 }
-
-/// 兼容旧引用：从资料会话打开确认页。
-Future<void> openBlueprintConfirmation(
-  BuildContext context, {
-  required int sessionId,
-  String? title,
-}) {
-  return context.push(RoutePath.aiBlueprintUrl(sessionId: sessionId, title: title));
-}
-
-/// 资料页本身（外部可复用）。
-typedef AiBlueprintPage = BlueprintPage;

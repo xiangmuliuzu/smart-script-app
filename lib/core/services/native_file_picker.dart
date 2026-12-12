@@ -14,7 +14,6 @@ class NativeFilePicker {
   ///
   /// 返回所选文件的字节与文件名；用户取消返回 null。
   static Future<PickedFile?> pickFile({
-    String filenamePrefix = 'material',
     FileType type = FileType.any,
     List<String>? allowedExtensions,
   }) async {
@@ -81,26 +80,23 @@ class NativeFilePicker {
   }
 
   /// 选择图片文件。
-  static Future<PickedFile?> pickImage({String filenamePrefix = 'image'}) {
+  static Future<PickedFile?> pickImage() {
     return pickFile(
-      filenamePrefix: filenamePrefix,
       type: FileType.image,
     );
   }
 
   /// 选择文档文件（PDF、Word、Excel 等）。
-  static Future<PickedFile?> pickDocument({String filenamePrefix = 'document'}) {
+  static Future<PickedFile?> pickDocument() {
     return pickFile(
-      filenamePrefix: filenamePrefix,
       type: FileType.custom,
       allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
     );
   }
 
   /// 选择任意文件（用于审核材料等场景）。
-  static Future<PickedFile?> pickAny({String filenamePrefix = 'file'}) {
+  static Future<PickedFile?> pickAny() {
     return pickFile(
-      filenamePrefix: filenamePrefix,
       type: FileType.any,
     );
   }

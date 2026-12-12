@@ -56,34 +56,6 @@ class SealRepository {
     return (data?['sealId'] as num?)?.toInt() ?? 0;
   }
 
-  /// 补充审核材料。
-  Future<void> addMaterials({
-    required int sealId,
-    required String additionalMaterialUrls,
-  }) async {
-    await _api.post<Map<String, dynamic>>(
-      '/content/copyright-seals/$sealId/materials',
-      data: <String, dynamic>{
-        'additionalMaterialUrls': additionalMaterialUrls,
-      },
-    );
-  }
-
-  /// 重新提交印章（驳回后重新上传）。
-  Future<void> resubmitSeal({
-    required int sealId,
-    required String sealImageUrl,
-    String? materialUrls,
-  }) async {
-    await _api.put<Map<String, dynamic>>(
-      '/content/copyright-seals/$sealId/resubmit',
-      data: <String, dynamic>{
-        'sealImageUrl': sealImageUrl,
-        'materialUrls': materialUrls ?? '',
-      },
-    );
-  }
-
   /// 停用印章。
   Future<void> disableSeal(int sealId) async {
     await _api.put<Map<String, dynamic>>(

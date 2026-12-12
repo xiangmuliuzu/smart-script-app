@@ -207,9 +207,6 @@ class ApiEndpoints {
   /// 最近一条批量生成任务（无任务时 data=null）
   static String contentWorkGenLatest(int workId) =>
       '/content/works/$workId/gen-jobs/latest';
-  /// 批量生成任务进度
-  static String contentWorkGenJob(int workId, int jobId) =>
-      '/content/works/$workId/gen-jobs/$jobId';
 
   // ===== B 模块外部视频/漫剧契约（2.8）=====
   /// 短剧信息流（公开，分页 {total, list}，接口 2.8.1）
@@ -288,9 +285,6 @@ class ApiEndpoints {
   static const String contentVideoPrompt = '/content/videos/prompt';
   /// 按分镜创建生成任务（body: storyboardId/model/prompt/...）
   static String contentVideoById(int videoId) => '/content/videos/$videoId';
-  /// 作品的生成记录
-  static String contentVideoRecords(int workId) =>
-      '/content/videos/records?workId=$workId';
   /// 重新按来源分镜生成
   static String contentVideoSync(int videoId) => '/content/videos/$videoId/sync';
   /// 提交审核 / 发布 / 下架
@@ -300,9 +294,6 @@ class ApiEndpoints {
       '/content/videos/$videoId/publish';
   static String contentVideoOffline(int videoId) =>
       '/content/videos/$videoId/offline';
-  /// 视频审核记录
-  static String contentVideoReviewRecords(int videoId) =>
-      '/content/videos/$videoId/review-records';
   /// 视频合集列表 / 合集详情（按作品归集）
   static const String contentVideoCollections = '/content/video-collections';
   static String contentVideoCollection(int workId) =>
@@ -320,18 +311,7 @@ class ApiEndpoints {
   /// 且响应是若依 AjaxResult 而非 App 信封。
   static const String myAvatar = '/users/me/avatar';
 
-  // ===== 业务端点（非 A3 认证范围，保持既有命名） =====
-  static const String userProfile = '/user/profile';
-  static const String userAuth = '/user/auth';
-  static const String notifications = '/notifications';
-  static const String notificationsRead = '/notifications/read';
-  static const String seals = '/seals';
-  static const String phoneChange = '/user/phone/change';
-  static const String notificationSettings = '/user/notification-settings';
-  static const String feedbacks = '/feedbacks';
-  static const String copyrightEvidences = '/copyright-evidences';
-  static const String creatorWorks = '/creator/works';
-  static String creatorWorkById(int workId) => '/creator/works/$workId';
+  // ===== A3 聊天与交易会话 =====
   static const String chatSessions = '/users/me/chat/sessions';
   static String chatSessionDetail(int sessionId) => '/users/me/chat/sessions/$sessionId';
   static String chatMessages(int sessionId) => '/users/me/chat/sessions/$sessionId/messages';
@@ -340,67 +320,9 @@ class ApiEndpoints {
   static String chatMarkRead(int sessionId) => '/users/me/chat/sessions/$sessionId/read';
   static const String chatUnreadCount = '/users/me/chat/unread-count';
   static String chatChangeStatus(int sessionId) => '/users/me/chat/sessions/$sessionId/status';
-  // 交易会话定型文模板
-  static const String chatTradeTemplates = '/users/me/chat/trade-templates';
   // TRADE 类型会话创建（通过询盘）
   static const String tradeChatSessions = '/trade/inquiry/chat/sessions';
   static const String sourcingAgentSessions = '/trade/agent/sessions';
-  static const String orders = '/orders';
-  static String orderCancel(int orderId) => '/orders/$orderId/cancel';
-  static String workTradeConfig(int workId) => '/works/$workId/trade-config';
-  static const String clientSelectionsPurchased = '/client/selections/purchased';
-  static const String clientPayments = '/client/payments';
-  static const String clientDramas = '/client/dramas';
-  static String clientDramaPlayStats(int workId) => '/client/dramas/$workId/play-stats';
-  static String bookContact(int workId) => '/books/$workId/contact';
-  static const String creatorStatsIncome = '/creator/stats/income';
-  static const String creatorStatsOverview = '/creator/stats/overview';
-  static const String creatorReviews = '/creator/reviews';
-  static const String creatorBills = '/creator/bills';
-  static const String creatorDashboard = '/creator/dashboard';
-  static const String creatorContactProfile = '/creator/contact-profile';
-  static const String pointsAccount = '/points/account';
-  static const String pointsTasks = '/points/tasks';
-  static String pointTaskClaim(int taskId) => '/points/tasks/$taskId/claim';
-  static const String pointsRecords = '/points/records';
-  static const String aiQuotaAccount = '/ai-quota/account';
-  static const String aiQuotaRecords = '/ai-quota/records';
-  static const String pointsExchangeAi = '/points/exchange-ai';
-  static const String adRewardConfig = '/ads/reward-config';
-  static const String adTaskReward = '/ads/task-reward';
-  static const String earnOverview = '/earn/overview';
-  static const String books = '/books';
-  static String bookById(int workId) => '/books/$workId';
-  static const String booksFilter = '/books/filter';
-  static const String booksRanking = '/books/ranking';
-  static String bookFreeRead(int workId) => '/books/$workId/free-read';
-  static const String bookshelf = '/bookshelf';
-  static const String banners = '/banners';
-  static const String dramaFeed = '/dramas/feed';
-  static const String episodes = '/episodes';
-  static String episodeById(int id) => '/episodes/$id';
-  static const String playProgress = '/play-progress';
-  static const String playHistory = '/play-history';
-  static String episodeUnlockStatus(int id) => '/episodes/$id/unlock-status';
-  static String episodeUnlockPay(int id) => '/episodes/$id/unlock';
-  static const String subscriptions = '/subscriptions';
-  static const String externalDramas = '/external-dramas';
-  static const String fileUpload = '/files/upload';
-  static const String works = '/works';
-  static String workById(int workId) => '/works/$workId';
-  static const String drafts = '/drafts';
-  static String reviewStatus(int workId) => '/works/$workId/review-status';
-  static String workVersions(int workId) => '/works/$workId/versions';
-  static const String aiPolish = '/ai/polish';
-  static const String aiOutline = '/ai/outline';
-  static const String tags = '/tags';
-
-  // ===== 印章管理 =====
-  static const String copyrightSeals = '/content/copyright-seals';
-  static String copyrightSealById(int sealId) => '/content/copyright-seals/$sealId';
-  static String copyrightSealMaterials(int sealId) => '/content/copyright-seals/$sealId/materials';
-  static String copyrightSealResubmit(int sealId) => '/content/copyright-seals/$sealId/resubmit';
-  static String copyrightSealDisable(int sealId) => '/content/copyright-seals/$sealId/disable';
 
   // ===== C 交易域（APP 专用接口） =====
   // 询盘
@@ -457,8 +379,6 @@ class ApiEndpoints {
       '/trade/finance/income/settle/$settleId';
   static String appFinanceSettleConfirm(int settleId) =>
       '/trade/finance/income/settle/$settleId/confirm';
-  static String appFinanceSettleDispute(int settleId) =>
-      '/trade/finance/income/settle/$settleId/dispute';
   static const String appFinanceWithdrawApply = '/trade/finance/withdraw/apply';
   static const String appFinanceWithdrawList = '/trade/finance/withdraw/list';
 

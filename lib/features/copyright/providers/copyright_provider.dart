@@ -115,10 +115,6 @@ class CopyrightProvider extends ChangeNotifier {
     }
   }
 
-  /// 兼容旧调用
-  Future<CopyrightPayOrder> submitApplication(CopyrightApplyDTO dto) =>
-      createPayOrder(dto);
-
   /// 驳回后重新缴费下单
   Future<CopyrightPayOrder> createResubmitPayOrder(
       CopyrightResubmitDTO dto) async {
@@ -136,10 +132,6 @@ class CopyrightProvider extends ChangeNotifier {
       rethrow;
     }
   }
-
-  /// 兼容旧调用
-  Future<CopyrightPayOrder> resubmitApplication(CopyrightResubmitDTO dto) =>
-      createResubmitPayOrder(dto);
 
   /// 登记费询价
   Future<CopyrightFeeQuote> feeQuote({
@@ -275,11 +267,6 @@ class CopyrightProvider extends ChangeNotifier {
       _certificateLoading = false;
       notifyListeners();
     }
-  }
-
-  /// 刷新证书列表
-  Future<void> refreshCertificates() async {
-    await loadCertificates();
   }
 
   // ==================== 版权证书详情 ====================
@@ -464,11 +451,6 @@ class CopyrightProvider extends ChangeNotifier {
       notifyListeners();
       return null;
     }
-  }
-
-  /// 刷新交割列表
-  Future<void> refreshDeliveries() async {
-    await loadDeliveries();
   }
 
   // ==================== 购买获得的版权材料 ====================

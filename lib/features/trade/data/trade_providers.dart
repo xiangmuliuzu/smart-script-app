@@ -142,39 +142,3 @@ final appOrderListProvider = FutureProvider.autoDispose
 final appOrderDetailProvider = FutureProvider.autoDispose.family<Order, int>(
   (ref, orderId) => ref.watch(tradeRepositoryProvider).appOrderDetail(orderId),
 );
-
-// ==================== 财务域 Providers ====================
-
-/// 收益总览
-final incomeOverviewProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
-  (ref) => ref.watch(tradeRepositoryProvider).incomeOverview(),
-);
-
-/// 收益明细查询参数
-class BillRecordListParams {
-  final String? billType;
-  final int pageNum;
-  final int pageSize;
-  const BillRecordListParams({this.billType, this.pageNum = 1, this.pageSize = 20});
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BillRecordListParams &&
-          billType == other.billType &&
-          pageNum == other.pageNum &&
-          pageSize == other.pageSize;
-
-  @override
-  int get hashCode => Object.hash(billType, pageNum, pageSize);
-}
-
-/// 收益明细列表
-final billRecordListProvider = FutureProvider.autoDispose
-    .family<PagedData<BillRecord>, BillRecordListParams>(
-  (ref, params) => ref.watch(tradeRepositoryProvider).pageBillRecords(
-        billType: params.billType,
-        pageNum: params.pageNum,
-        pageSize: params.pageSize,
-      ),
-);

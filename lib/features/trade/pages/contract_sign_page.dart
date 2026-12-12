@@ -449,7 +449,6 @@ class _ContractSignPageState extends ConsumerState<ContractSignPage> {
     PickedFile? file;
     try {
       file = await NativeFilePicker.pickFile(
-        filenamePrefix: 'contract',
         type: FileType.custom,
         allowedExtensions: ['pdf'],
       );

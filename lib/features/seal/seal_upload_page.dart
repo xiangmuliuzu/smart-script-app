@@ -468,39 +468,33 @@ class _SealUploadPageState extends ConsumerState<SealUploadPage> {
     FocusScope.of(context).unfocus();
     setState(() => _pickingMaterial = true);
     try {
-      print('[SealUpload] 开始选择审核材料文件...');
-      final file = await NativeFilePicker.pickAny(filenamePrefix: 'seal_material');
-      print('[SealUpload] 选择结果: ${file != null ? "已选择 ${file.filename} (${file.sizeFormatted})" : "用户取消"}');
-      
+      final file = await NativeFilePicker.pickAny();
+
       if (file == null || !mounted) {
-        print('[SealUpload] 用户取消选择或页面已销毁');
         return;
       }
-      
+
       // 如果是图片文件，尝试创建预览
       MemoryImage? preview;
       if (_isImageFile(file)) {
         try {
           preview = MemoryImage(Uint8List.fromList(file.bytes));
-        } catch (e) {
-          print('[SealUpload] 无法创建图片预览: $e');
+        } catch (_) {
+          // 预览失败不影响上传
         }
       }
-      
+
       final materialItem = _MaterialItem(
         file: file,
         preview: preview,
         uploading: true,
       );
-      
-      print('[SealUpload] 添加材料到列表并开始上传');
+
       setState(() => _materials.add(materialItem));
       await _uploadMaterialItem(materialItem);
     } on NativeFileException catch (e) {
-      print('[SealUpload] NativeFileException: ${e.message}');
       _toast(e.message);
-    } catch (e) {
-      print('[SealUpload] 选择文件异常: $e');
+    } catch (_) {
       _toast('无法选择文件，请重试');
     } finally {
       if (mounted) setState(() => _pickingMaterial = false);
@@ -518,13 +512,11 @@ class _SealUploadPageState extends ConsumerState<SealUploadPage> {
     if (_uploadingMaterial) return;
     setState(() => _uploadingMaterial = true);
     try {
-      print('[SealUpload] 开始上传审核材料: ${item.file.filename}');
       // 使用通用内容上传接口，支持图片和文档
       final url = await ref.read(sealRepositoryProvider).uploadMaterial(
             bytes: item.file.bytes,
             filename: item.file.filename,
           );
-      print('[SealUpload] 审核材料上传成功，URL: $url');
       if (mounted) {
         setState(() {
           item.ref = url;
@@ -533,15 +525,13 @@ class _SealUploadPageState extends ConsumerState<SealUploadPage> {
         });
       }
     } on ApiException catch (e) {
-      print('[SealUpload] 审核材料上传失败 (ApiException): ${e.message}');
       if (mounted) {
         setState(() {
           item.uploading = false;
           item.error = e.message;
         });
       }
-    } catch (e) {
-      print('[SealUpload] 审核材料上传失败 (未知错误): $e');
+    } catch (_) {
       if (mounted) {
         setState(() {
           item.uploading = false;
@@ -631,8 +621,6 @@ class _MaterialItem {
     required this.file,
     this.preview,
     this.uploading = false,
-    this.ref,
-    this.error,
   });
 
   final PickedFile file;

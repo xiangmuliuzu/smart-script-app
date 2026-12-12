@@ -24,17 +24,13 @@ import 'package:script_app/features/welfare/data/welfare_providers.dart';
 /// 可控的假仓库：只对创作三方法返回预设结果，其余方法用不到。
 class _FakeAiRepository extends AiRepository {
   _FakeAiRepository({
-    this.writeContent = '夜色里，他站在落地窗前，沉默良久。',
-    this.outlineText = '第一幕：跌入谷底\n第二幕：逆袭崛起\n第三幕：登顶巅峰',
-    this.polishContent = '【润色】夜色如墨，他立于落地窗前，久久无言。',
-    this.shouldFail = false,
     this.quotaInsufficient = false,
   }) : super(ApiClient(ScriptedApi().buildDio()));
 
-  final String writeContent;
-  final String outlineText;
-  final String polishContent;
-  final bool shouldFail;
+  final String writeContent = '夜色里，他站在落地窗前，沉默良久。';
+  final String outlineText = '第一幕：跌入谷底\n第二幕：逆袭崛起\n第三幕：登顶巅峰';
+  final String polishContent = '【润色】夜色如墨，他立于落地窗前，久久无言。';
+  final bool shouldFail = false;
   final bool quotaInsufficient;
 
   final List<String> calls = [];
@@ -62,14 +58,6 @@ class _FakeAiRepository extends AiRepository {
     required int volumeNo,
     String? model,
   }) async => <String, dynamic>{};
-
-  @override
-  Future<Map<String, dynamic>> summarizeChapter({
-    required int workId,
-    required int chapterId,
-    required String content,
-    String? model,
-  }) async => <String, dynamic>{'summary': '本集摘要', 'ledgerUpdated': false};
 
   @override
   Future<AiWriteResult> write({

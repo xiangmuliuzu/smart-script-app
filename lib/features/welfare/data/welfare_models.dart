@@ -207,37 +207,3 @@ class AdTask {
         watchedToday: _int(json['watchedToday']),
       );
 }
-
-/// 积分兑换 AI 次数记录。
-class ExchangeRecord {
-  const ExchangeRecord({
-    this.recordId = 0,
-    this.type = '',
-    this.businessType = '',
-    this.amount = 0,
-    this.balanceAfter = 0,
-    this.remark = '',
-    this.createTime,
-  });
-
-  final int recordId;
-  final String type;
-  final String businessType;
-  final int amount;
-  final int balanceAfter;
-  final String remark;
-  final String? createTime;
-
-  /// 兑换获得 AI 次数（exchange 流水 amount 为获得的次数）。
-  int get spentPoints => amount;
-
-  factory ExchangeRecord.fromJson(Map<String, dynamic> json) => ExchangeRecord(
-        recordId: _int(json['recordId']),
-        type: _text(json['type']),
-        businessType: _text(json['businessType']),
-        amount: _int(json['amount']),
-        balanceAfter: _int(json['balanceAfter']),
-        remark: _text(json['remark']),
-        createTime: _textOrNull(json['createTime']),
-      );
-}

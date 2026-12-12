@@ -102,14 +102,6 @@ class IncomeRepository {
     );
   }
 
-  Future<void> disputeSettle(int settleId, String reason) async {
-    await _api.post<Map<String, dynamic>>(
-      ApiEndpoints.appFinanceSettleDispute(settleId),
-      data: {'reason': reason},
-      parser: _mapParser,
-    );
-  }
-
   Future<Map<String, dynamic>> applyWithdraw({
     required double amount,
     required String withdrawType,

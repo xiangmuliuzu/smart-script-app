@@ -541,7 +541,6 @@ class _PromotionCreatePageState extends ConsumerState<PromotionCreatePage> {
   Future<void> _pickMaterial() async {
     try {
       final picked = await NativeFilePicker.pickFile(
-        filenamePrefix: 'banner',
         type: FileType.image,
       );
       if (picked == null) return;

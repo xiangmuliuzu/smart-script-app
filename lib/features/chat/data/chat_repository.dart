@@ -139,21 +139,6 @@ class ChatRepository {
     );
   }
 
-  // ==================== 定型文模板 ====================
-
-  /// 获取交易会话定型文模板列表。
-  Future<List<TradeTemplate>> listTradeTemplates() async {
-    final data = await _api.get<List<dynamic>>(
-      ApiEndpoints.chatTradeTemplates,
-      parser: (raw) => raw is List ? raw : <dynamic>[],
-    );
-    if (data == null) return [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(TradeTemplate.fromJson)
-        .toList();
-  }
-
   // ==================== 工具方法 ====================
 
   Map<String, dynamic> _compact(Map<String, dynamic> map) {

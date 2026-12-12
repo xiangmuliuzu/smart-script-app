@@ -237,37 +237,6 @@ class TradeRepository {
     await _api.post<void>(ApiEndpoints.appOrderDirectPay(orderId));
   }
 
-  // ==================== 财务域（收益） ====================
-
-  /// 收益总览。
-  Future<Map<String, dynamic>> incomeOverview() async {
-    final data = await _api.get<Map<String, dynamic>>(
-      ApiEndpoints.appFinanceIncomeOverview,
-      parser: _mapParser,
-    );
-    if (data == null) throw ApiException('获取收益总览失败');
-    return data;
-  }
-
-  /// 收益明细列表（账单流水）。
-  Future<PagedData<BillRecord>> pageBillRecords({
-    String? billType,
-    required int pageNum,
-    required int pageSize,
-  }) async {
-    final data = await _api.get<Map<String, dynamic>>(
-      ApiEndpoints.appFinanceIncomeDetail,
-      query: _compact({
-        'billType': billType,
-        'pageNum': pageNum,
-        'pageSize': pageSize,
-      }),
-      parser: _mapParser,
-    );
-    if (data == null) throw ApiException('获取收益明细失败');
-    return PagedData.parse<BillRecord>(data, BillRecord.fromJson);
-  }
-
   // ==================== 工具方法 ====================
 
   /// 移除 null 值，避免传给后端的查询参数带 null。

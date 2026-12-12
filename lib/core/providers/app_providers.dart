@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -54,14 +53,6 @@ class AuthNetworkGraph {
 
 final authNetworkGraphProvider = Provider<AuthNetworkGraph>(
   (ref) => AuthNetworkGraph.create(ref.watch(tokenStorageProvider)),
-);
-
-final authInterceptorProvider = Provider<AuthInterceptor>(
-  (ref) => ref.watch(authNetworkGraphProvider).interceptor,
-);
-
-final dioProvider = Provider<Dio>(
-  (ref) => ref.watch(authNetworkGraphProvider).apiClient.dio,
 );
 
 final apiClientProvider = Provider<ApiClient>(

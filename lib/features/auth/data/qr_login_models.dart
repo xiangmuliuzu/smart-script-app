@@ -1,11 +1,8 @@
-/// 扫码登录（App 扫码 → 网页登录）的数据层。
-///
-/// 服务端按「票据」推进状态：WAITING → SCANNED → CONFIRMED。
-/// App 只负责把扫到的票据标记为自己扫的，并在用户点确认时提交；
-/// 网页令牌由服务端签发到发起出码的那个浏览器，App 全程不接触对方令牌。
-class QrLoginModels {
-  QrLoginModels._();
-}
+// 扫码登录（App 扫码 → 网页登录）的数据层。
+//
+// 服务端按「票据」推进状态：WAITING → SCANNED → CONFIRMED。
+// App 只负责把扫到的票据标记为自己扫的，并在用户点确认时提交；
+// 网页令牌由服务端签发到发起出码的那个浏览器，App 全程不接触对方令牌。
 
 /// `POST /auth/qr/scan` 的返回：告诉 App 这张码来自哪个站点的哪个浏览器。
 class QrScanTarget {

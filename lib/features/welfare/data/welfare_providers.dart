@@ -41,13 +41,6 @@ final adListProvider = FutureProvider<List<AdTask>>((ref) {
   return ref.watch(welfareRepositoryProvider).adList(userId);
 });
 
-/// 兑换记录。
-final exchangeRecordsProvider = FutureProvider<List<ExchangeRecord>>((ref) {
-  final userId = currentUserId(ref);
-  if (userId == 0) throw StateError('未登录');
-  return ref.watch(welfareRepositoryProvider).exchangeRecords(userId);
-});
-
 /// 福利中心资产汇总（积分 + AI 机会）。
 final welfareAssetProvider =
     FutureProvider<({PointsBalance points, int aiAvailable})>((ref) async {

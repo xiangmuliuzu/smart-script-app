@@ -148,30 +148,6 @@ class AiRepository {
     return await _consumeSseWrite(body.stream, onDelta);
   }
 
-  /// 本章摘要 + 台账回写（方案 2）：正文定稿后单独一次调用。
-  ///
-  /// 后端读正文（[content] 可为刚插入、尚未保存的全文）产出「本章摘要 + 七类台账更新」，
-  /// 写 sys_work_chapter.summary 并合并 sys_work_ledger；正文不发生任何改动。
-  Future<Map<String, dynamic>> summarizeChapter({
-    required int workId,
-    required int chapterId,
-    required String content,
-    String? model,
-  }) async {
-    final data = await _api.post<Map<String, dynamic>>(
-      '$_contentPrefix/chapter-summary',
-      data: <String, dynamic>{
-        'workId': workId,
-        'chapterId': chapterId,
-        'content': content,
-        if (model != null && model.isNotEmpty) 'model': model,
-      },
-      receiveTimeout: _aiReceiveTimeout,
-      parser: _map,
-    );
-    return data ?? <String, dynamic>{};
-  }
-
   /// 每集验收（5 项判定：人物/因果/连续性/伏笔/结构，≥4 项通过）：只判定不改正文。
   Future<Map<String, dynamic>> reviewChapter({
     required int workId,

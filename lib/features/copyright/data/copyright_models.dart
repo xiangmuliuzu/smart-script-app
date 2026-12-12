@@ -573,37 +573,6 @@ class CopyrightResubmitDTO {
       };
 }
 
-/// 我的作品简要信息（用于申请时选择）
-class MyWorkBrief {
-  const MyWorkBrief({
-    required this.workId,
-    this.title = '',
-    this.coverUrl,
-  });
-
-  final int workId;
-  final String title;
-  final String? coverUrl;
-  
-  // 别名属性，兼容旧代码
-  String get workName => title;
-
-  factory MyWorkBrief.fromJson(Map<String, dynamic> json) => MyWorkBrief(
-        workId: _int(json['workId']),
-        title: _text(json['title'] ?? json['workName'] ?? json['workTitle']),
-        // /users/me/works 返回 cover；旧口径 coverUrl
-        coverUrl: _textOrNull(json['coverUrl'] ?? json['cover']),
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is MyWorkBrief && runtimeType == other.runtimeType && workId == other.workId;
-
-  @override
-  int get hashCode => workId.hashCode;
-}
-
 // ==================== 版权交割模型 ====================
 
 /// 交割文件

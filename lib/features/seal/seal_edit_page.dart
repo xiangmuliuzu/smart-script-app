@@ -45,7 +45,6 @@ class _SealEditPageState extends ConsumerState<SealEditPage> {
   
   // 审核材料
   final List<_MaterialItem> _materials = [];
-  bool _uploadingMaterial = false;
   bool _pickingSeal = false;
   bool _pickingMaterial = false;
   
@@ -55,7 +54,7 @@ class _SealEditPageState extends ConsumerState<SealEditPage> {
   /// 加载时的印章状态；启用中须先停用才能提交。
   String _sealStatus = '';
 
-  bool get _busy => _isSubmitting || _uploadingSeal || _uploadingMaterial || _pickingSeal || _pickingMaterial;
+  bool get _busy => _isSubmitting || _uploadingSeal || _pickingSeal || _pickingMaterial;
 
   bool get _needsDisableBeforeEdit => _sealStatus == 'enabled';
 
@@ -612,7 +611,7 @@ class _SealEditPageState extends ConsumerState<SealEditPage> {
   Future<void> _pickMaterial() async {
     setState(() => _pickingMaterial = true);
     try {
-      final file = await NativeFilePicker.pickAny(filenamePrefix: 'seal_material');
+      final file = await NativeFilePicker.pickAny();
       if (file == null) return;
 
       // 生成预览（仅图片）
@@ -783,7 +782,6 @@ class _MaterialItem {
     this.preview,
     this.ref,
     this.uploading = false,
-    this.error,
   });
 
   final PickedFile? file;

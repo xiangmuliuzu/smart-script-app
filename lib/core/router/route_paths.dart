@@ -76,17 +76,9 @@ class RoutePath {
   static const String sealDetail = '/seal/detail';
   static const String sealUpload = '/seal/upload';
   static const String sealEdit = '/seal/edit';
-  static const String sealResubmit = '/seal/resubmit';
-  static const String materialPreview = '/seal/material';
 
   /// 印章详情 URL。
   static String sealDetailUrl(int sealId) => '$sealDetail/$sealId';
-
-  /// 印章编辑 URL。
-  static String sealEditUrl(int sealId) => '$sealEdit?id=$sealId';
-
-  /// 材料预览 URL。
-  static String materialPreviewUrl(int materialId) => '$materialPreview?id=$materialId';
 
   // ===== 版权模块（受登录守卫保护）=====
   static const String copyrightHome = '/copyright/home';
@@ -99,14 +91,8 @@ class RoutePath {
   static const String copyrightCertificateDetail = '/copyright/certificate/detail';
   static const String buyerCopyrightDetail = '/copyright/certificate/purchased';
 
-  /// 版权首页 URL
-  static String copyrightHomeUrl() => copyrightHome;
-
   /// 版权申请列表 URL
   static String copyrightApplicationListUrl() => copyrightApplicationList;
-
-  /// 版权交割列表 URL
-  static String copyrightDeliveryListUrl() => copyrightDeliveryList;
 
   /// 版权申请详情 URL
   static String copyrightApplicationDetailUrl(int applyId) => 
@@ -126,9 +112,6 @@ class RoutePath {
           if (feeAmount != null) 'amount': feeAmount.toStringAsFixed(2),
         },
       ).toString();
-
-  /// 版权证书列表 URL
-  static String copyrightCertificateListUrl() => copyrightCertificateList;
 
   /// 版权证书详情 URL
   static String copyrightCertificateDetailUrl(int certId) =>
@@ -357,32 +340,20 @@ class RoutePath {
 
   // ===== C 交易域（受登录守卫保护）=====
   // 交易管理
-  static const String tradeManagement = '/trade/management';
   static const String tradeSessionList = '/trade/session/list';
-  // 财务
-  static const String finance = '/trade/finance';
-  static const String incomeOverview = '/trade/finance/income';
-  static const String financeOrders = '/trade/finance/orders';
-  static const String financeContracts = '/trade/finance/contracts';
   // 询盘
   static const String sourcingAgent = '/trade/agent';
   static const String inquiryCreate = '/trade/inquiry/create';
   static const String inquiryList = '/trade/inquiry/list';
   static const String inquiryDetail = '/trade/inquiry/detail';
   // 报价
-  static const String quoteCreate = '/trade/quote/create';
   static const String quoteList = '/trade/quote/list';
-  static const String counterOffer = '/trade/quote/counter-offer';
   // 订单
   static const String orderList = '/trade/order/list';
   static const String orderDetail = '/trade/order/detail';
-  static const String orderCancel = '/trade/order/cancel';
   // 合同签署
   static const String contractList = '/trade/contract/list';
   static const String contractSign = '/trade/contract/sign';
-  // 合作记录
-  static const String cooperationCreate = '/trade/cooperation/create';
-  static const String followUpList = '/trade/follow-up/list';
   // 需求
   static const String demandList = '/trade/demand/list';
   static const String demandDetail = '/trade/demand/detail';
@@ -404,8 +375,6 @@ class RoutePath {
   /// 源剧本查阅（分镜类任务，接单前评估用；任何登录用户可看全本）。
   static String demandSourceScriptUrl(int demandId) =>
       '$demandSourceScript?demandId=$demandId';
-  // 线上沟通（聊天，接入 A3）
-  static const String tradeChat = '/trade/chat';
   // 聊天会话列表
   static const String chatSessionList = '/chat';
   // 聊天详情页
@@ -482,7 +451,6 @@ class RouteName {
   static const String qrConfirm = 'qrConfirm';
   static const String agreement = 'agreement';
   static const String privacyPolicy = 'privacyPolicy';
-  static const String home = 'home';
   static const String bookstore = 'bookstore';
   static const String demandTab = 'demandTab';
   static const String comic = 'comic';
@@ -506,8 +474,6 @@ class RouteName {
   static const String sealDetail = 'sealDetail';
   static const String sealUpload = 'sealUpload';
   static const String sealEdit = 'sealEdit';
-  static const String sealResubmit = 'sealResubmit';
-  static const String materialPreview = 'materialPreview';
   
   // ===== 版权模块 =====
   static const String copyrightHome = 'copyrightHome';
@@ -569,26 +535,16 @@ class RouteName {
   static const String feedbackCreate = 'feedbackCreate';
 
   // ===== C 交易域 =====
-  static const String tradeManagement = 'tradeManagement';
   static const String tradeSessionList = 'tradeSessionList';
-  static const String finance = 'finance';
-  static const String incomeOverview = 'incomeOverview';
-  static const String financeOrders = 'financeOrders';
-  static const String financeContracts = 'financeContracts';
   static const String sourcingAgent = 'sourcingAgent';
   static const String inquiryCreate = 'inquiryCreate';
   static const String inquiryList = 'inquiryList';
   static const String inquiryDetail = 'inquiryDetail';
-  static const String quoteCreate = 'quoteCreate';
   static const String quoteList = 'quoteList';
-  static const String counterOffer = 'counterOffer';
   static const String orderList = 'orderList';
   static const String orderDetail = 'orderDetail';
-  static const String orderCancel = 'orderCancel';
   static const String contractList = 'contractList';
   static const String contractSign = 'contractSign';
-  static const String cooperationCreate = 'cooperationCreate';
-  static const String followUpList = 'followUpList';
   static const String demandList = 'demandList';
   static const String demandDetail = 'demandDetail';
   static const String demandPost = 'demandPost';
@@ -596,7 +552,6 @@ class RouteName {
   static const String demandStageDeliver = 'demandStageDeliver';
   static const String demandDeliverableWork = 'demandDeliverableWork';
   static const String demandSourceScript = 'demandSourceScript';
-  static const String tradeChat = 'tradeChat';
   // 聊天
   static const String chatSessionList = 'chatSessionList';
   static const String chatDetail = 'chatDetail';
@@ -648,21 +603,17 @@ class ProtectedRoutes {
     RoutePath.dramaHistory,
     RoutePath.dramaSubscriptions,
     RoutePath.dramaReport,
-    // C 交易域（询盘/报价/订单/合作，需登录）
+    // C 交易域（询盘/报价/订单，需登录）
     RoutePath.sourcingAgent,
     RoutePath.inquiryCreate,
     RoutePath.inquiryList,
     RoutePath.inquiryDetail,
     RoutePath.quoteList,
-    RoutePath.counterOffer,
     RoutePath.orderList,
     RoutePath.orderDetail,
-    RoutePath.orderCancel,
     // 合同签署（需登录）
     RoutePath.contractList,
     RoutePath.contractSign,
-    RoutePath.cooperationCreate,
-    RoutePath.followUpList,
     // 任务广场（底部导航大板块）：tab 根 /demand 与广场/详情不登记，游客可逛；
     // /trade/demand/list 只是指向 tab 根的兼容跳转，同样不设闸。
     // 需要登录的是「动作与个人视角」：发布/编辑、我的任务、交付、最终作品、源剧本。
@@ -672,11 +623,8 @@ class ProtectedRoutes {
     RoutePath.demandStageDeliver,
     RoutePath.demandDeliverableWork,
     RoutePath.demandSourceScript,
-    RoutePath.tradeChat,
     // 聊天（需登录）
     RoutePath.chatSessionList,
-    // 财务（需登录）
-    RoutePath.incomeOverview,
     // E 模块：福利中心与 AI 创作（需登录）
     RoutePath.welfareCenter,
     RoutePath.welfareRecharge,

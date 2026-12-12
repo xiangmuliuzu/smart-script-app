@@ -8,10 +8,6 @@ class AppConstants {
   /// 统一响应成功码（接口文档 1.2：`{ "code": 200, ... }`）。
   static const int codeSuccess = 200;
 
-  /// 分页默认参数。
-  static const int defaultPageNo = 1;
-  static const int defaultPageSize = 10;
-
   /// 本地存储 key（集中管理，避免散落）。
   /// SharedPreferences 仅允许非敏感缓存，禁止存放 Token。
   static const String spUserCache = 'auth_user_cache';
@@ -29,9 +25,6 @@ class AppAuthErrorCodes {
   AppAuthErrorCodes._();
 
   static const int invalidRequest = 40000;
-  static const int smsCodeInvalid = 40001;
-  static const int smsCodeExpired = 40002;
-  static const int smsCodeUsed = 40901;
   static const int unauthorized = 40100;
   static const int refreshInvalid = 40102;
   static const int refreshReplay = 40103;

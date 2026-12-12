@@ -30,9 +30,6 @@ class AppConfig {
     defaultValue: false,
   );
 
-  /// 是否 production 构建（禁止演示会话）。
-  static const bool isProduction = bool.fromEnvironment('dart.vm.product');
-
   // ===== 后端静态资源地址 =====
 
   /// 视为「本机后端」的资源主机名。
@@ -66,10 +63,7 @@ class AppConfig {
     '/profile/upload/contract/',
   ];
 
-  /// 公开媒体的挂载根：配了 [mediaBaseUrl] 用它，否则用 [apiRoot]。
-  static String mediaRoot(String apiRoot) => mediaRootWith(mediaBaseUrl, apiRoot);
-
-  /// [mediaRoot] 的可注入版本，供测试固定存储基址。
+  /// 公开媒体的挂载根：配了 [mediaBase] 用它，否则用 [apiRoot]（可注入，供测试固定存储基址）。
   static String mediaRootWith(String mediaBase, String apiRoot) {
     final configured = mediaBase.replaceFirst(RegExp(r'/+$'), '');
     return configured.isEmpty
@@ -133,9 +127,6 @@ class AppConfig {
 
   /// 验证码倒计时秒数（发送成功后开始；发送失败不倒计时）。
   static const int smsCooldownSeconds = 60;
-
-  /// 默认国家区号（第一期仅支持中国大陆，结构上预留切换能力）。
-  static const String defaultCountryCode = '+86';
 
   /// 协议版本兜底值：服务端 `/auth/agreements` 未返回时展示，不作为提交依据。
   static const String agreementVersion = '1.0.0';

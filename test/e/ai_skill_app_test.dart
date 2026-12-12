@@ -18,23 +18,12 @@ import 'package:script_app/features/ai/widgets/ai_skill_selector.dart';
 
 /// 可控假仓库：outline 与 storyboard 流式返回预设内容，其余方法用不到。
 class _FakeAiRepository implements AiRepository {
-  _FakeAiRepository({
-    this.outlineText = '第一幕：跌入谷底\n第二幕：逆袭崛起\n第三幕：登顶巅峰',
-    this.storyboardText = '【镜1】全景 雨夜小巷 时长5s\n【镜2】中景 男主抬头 时长4s',
-  });
+  _FakeAiRepository();
 
-  final String outlineText;
-  final String storyboardText;
+  final String outlineText = '第一幕：跌入谷底\n第二幕：逆袭崛起\n第三幕：登顶巅峰';
+  final String storyboardText = '【镜1】全景 雨夜小巷 时长5s\n【镜2】中景 男主抬头 时长4s';
 
   final List<String> calls = [];
-
-  @override
-  Future<Map<String, dynamic>> summarizeChapter({
-    required int workId,
-    required int chapterId,
-    required String content,
-    String? model,
-  }) async => <String, dynamic>{'summary': '本集摘要', 'ledgerUpdated': false};
 
   @override
   Future<AiOutlineResult> outlineStream({
