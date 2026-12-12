@@ -14,7 +14,10 @@ import 'package:script_app/features/trade/pages/inquiry_detail_page.dart';
 import 'package:script_app/models/user.dart';
 
 void main() {
-  final chatButton = find.widgetWithIcon(IconButton, Icons.chat_bubble_outline);
+  final chatButton = find.ancestor(
+    of: find.byIcon(Icons.chat_bubble_outline),
+    matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+  );
 
   testWidgets('buyer closes the inquiry from a compact top-right menu',
       (tester) async {
@@ -25,9 +28,8 @@ void main() {
     final more = find.byTooltip('更多操作');
     final trigger = tester.getRect(more);
     expect(find.text('关闭询盘'), findsNothing);
-    expect(find.byTooltip('等待对方接受询盘'), findsOneWidget);
-    expect(find.text('等待对方接受询盘'), findsNothing);
-    expect(tester.widget<IconButton>(chatButton).onPressed, isNull);
+    expect(find.text('等待对方接受询盘'), findsOneWidget);
+    expect(tester.widget<FilledButton>(chatButton).onPressed, isNull);
     expect(
       tester.getRect(find.byType(AppBar)).contains(tester.getCenter(more)),
       isTrue,
@@ -91,13 +93,13 @@ void main() {
       final canChat =
           status == InquiryStatus.quoted || status == InquiryStatus.deal;
       expect(
-        tester.widget<IconButton>(chatButton).onPressed,
+        tester.widget<FilledButton>(chatButton).onPressed,
         canChat ? isNotNull : isNull,
       );
     });
   }
 
-  testWidgets('seller bottom bar aligns the chat icon, reject and accept',
+  testWidgets('seller actions stay above the full-width contact button',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 480);
@@ -105,18 +107,18 @@ void main() {
     await _openInquiry(tester, userId: 2);
     expect(find.byTooltip('更多操作'), findsNothing);
     expect(find.text('关闭询盘'), findsNothing);
-    expect(find.byTooltip('接受询盘后可联系对方'), findsOneWidget);
-    expect(find.text('接受询盘后可联系对方'), findsNothing);
-    expect(tester.widget<IconButton>(chatButton).onPressed, isNull);
+    expect(find.text('接受询盘后可联系对方'), findsOneWidget);
+    expect(tester.widget<FilledButton>(chatButton).onPressed, isNull);
     final reject = find.widgetWithText(OutlinedButton, '拒绝');
     final accept = find.widgetWithText(FilledButton, '接受');
     final chatRect = tester.getRect(chatButton);
     final rejectRect = tester.getRect(reject);
     final acceptRect = tester.getRect(accept);
-    expect(chatRect.right, lessThan(rejectRect.left));
     expect(rejectRect.right, lessThan(acceptRect.left));
-    expect(chatRect.center.dy, rejectRect.center.dy);
-    expect(chatRect.center.dy, acceptRect.center.dy);
+    expect(rejectRect.center.dy, acceptRect.center.dy);
+    expect(chatRect.top, greaterThan(acceptRect.bottom));
+    expect(chatRect.left, rejectRect.left);
+    expect(chatRect.right, acceptRect.right);
     await tester.drag(
         find.byType(SingleChildScrollView), const Offset(0, -240));
     await tester.pumpAndSettle();
@@ -125,7 +127,7 @@ void main() {
     expect(tester.getRect(accept), acceptRect);
   });
 
-  testWidgets('the contact icon opens the trade chat when available',
+  testWidgets('the contact button opens the trade chat when available',
       (tester) async {
     final chatRepository = _ChatRepository();
     await _openInquiry(
@@ -133,8 +135,8 @@ void main() {
       status: InquiryStatus.quoted,
       chatRepository: chatRepository,
     );
-    expect(find.byTooltip('联系对方'), findsOneWidget);
-    expect(find.text('联系对方'), findsNothing);
+    expect(find.text('联系对方'), findsOneWidget);
+    expect(tester.widget<FilledButton>(chatButton).onPressed, isNotNull);
     await tester.tap(chatButton);
     await tester.pumpAndSettle();
     expect(chatRepository.inquiryIds, [12]);

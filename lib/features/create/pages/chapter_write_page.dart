@@ -707,7 +707,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
         chapterNo: _chapterNo,
         chapterTitle: _titleCtrl.text.trim(),
         chapterSummary: _summaryCtrl.text.trim(),
-        currentContent: _contentCtrl.text,
+        currentContent: mode == AiDraftMode.storyboard
+            ? _storyboardCtrl.text
+            : _contentCtrl.text,
         canEdit: _editable,
         generate: ({
           required String instruction,

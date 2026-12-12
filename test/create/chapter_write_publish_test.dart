@@ -305,7 +305,7 @@ void main() {
     expect(find.textContaining('凌晨三点，沈默照常开播。'), findsWidgets);
   });
 
-  testWidgets('分镜 Tab：AI 拆镜先预览，确认后保存到作品分镜目录', (tester) async {
+  testWidgets('分镜 Tab：AI 拆镜成功后自动应用并保存到作品分镜目录', (tester) async {
     final api = ScriptedApi();
     api.reply('/users/me/works/7', _detailDraftChapter());
     api.handle('/content/works/7/storyboards',
@@ -324,9 +324,9 @@ void main() {
     expect(find.text('AI 创作 · 章节分镜'), findsOneWidget);
     await tester.tap(find.text('✦ 生成章节分镜'));
     await tester.pumpAndSettle();
-    expect(find.text('01 特写｜红灯亮起'), findsOneWidget);
-    await tester.tap(find.text('应用到分镜页'));
-    await tester.pumpAndSettle();
+    expect(find.text('确认重新生成分镜？'), findsNothing);
+    expect(find.text('AI 创作 · 章节分镜'), findsNothing);
+    expect(find.text('还没有分镜'), findsNothing);
     expect(repo.prompts.last, contains('请拆成分镜'));
 
     // 写入分镜后触发自动保存：POST 到分镜目录并带本章章节 ID。
