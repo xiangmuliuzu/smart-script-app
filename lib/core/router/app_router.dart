@@ -49,11 +49,9 @@ import '../../features/ai/ai_outline_page.dart';
 import '../../features/ai/ai_polish_page.dart';
 import '../../features/ai/ai_storyboard_page.dart';
 import '../../features/ai/ai_record_page.dart';
-import '../../features/ai/ai_chance_page.dart';
+import '../../features/welfare/retired_quota_page.dart';
 import '../../features/welfare/welfare_center_page.dart';
 import '../../features/welfare/recharge_page.dart';
-import '../../features/welfare/welfare_exchange_page.dart';
-import '../../features/welfare/welfare_exchange_records_page.dart';
 import '../../features/welfare/welfare_points_detail_page.dart';
 import '../../features/seal/my_seal_page.dart';
 import '../../features/seal/seal_detail_page.dart';
@@ -666,7 +664,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePath.aiOpportunity,
         name: RouteName.aiOpportunity,
-        builder: (_, __) => const AiChancePage(),
+        builder: (_, __) => const RetiredQuotaPage.chance(),
       ),
       // ===== E 模块：福利中心（受登录守卫保护）=====
       GoRoute(
@@ -677,7 +675,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePath.welfareExchange,
         name: RouteName.welfareExchange,
-        builder: (_, __) => const WelfareExchangePage(),
+        builder: (_, __) => const RetiredQuotaPage.exchange(),
       ),
       // ===== E 模块：积分充值（受登录守卫保护）=====
       GoRoute(
@@ -693,7 +691,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePath.welfareExchangeRecords,
         name: RouteName.welfareExchangeRecords,
-        builder: (_, __) => const WelfareExchangeRecordsPage(),
+        builder: (_, __) => const RetiredQuotaPage.records(),
       ),
       // ===== 印章管理（受登录守卫保护）=====
       GoRoute(

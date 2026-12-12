@@ -91,7 +91,7 @@ class AppUpdateChecker {
 
   /// 当天日期按北京自然日取：设备时区不可信（见 [AppTime]），跨时区或改系统时间
   /// 都不应让「一天一次」提前失效或重复触发。
-  static String _today() => AppTime.formatDate(AppTime.nowBeijing());
+  static String _today() => AppTime.formatDate(DateTime.now());
 }
 
 final appUpdateCheckerProvider = Provider<AppUpdateChecker>(

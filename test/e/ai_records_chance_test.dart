@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:script_app/core/network/api_exception.dart';
-import 'package:script_app/features/ai/ai_chance_page.dart';
+import 'package:script_app/features/welfare/retired_quota_page.dart';
 import 'package:script_app/features/ai/ai_record_page.dart';
 import 'package:script_app/features/ai/data/ai_models.dart';
 import 'package:script_app/features/ai/data/ai_providers.dart';
@@ -189,7 +189,7 @@ void main() {
           overrides: [
             aiBalanceProvider.overrideWith((ref) async => _balance),
           ],
-          child: const MaterialApp(home: AiChancePage()),
+          child: const MaterialApp(home: RetiredQuotaPage.chance()),
         ),
       );
       await tester.pumpAndSettle();
