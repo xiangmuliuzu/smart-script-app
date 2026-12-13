@@ -34,15 +34,62 @@ class DemandStagePanel extends ConsumerStatefulWidget {
   ConsumerState<DemandStagePanel> createState() => _DemandStagePanelState();
 }
 
-class _DemandStagePanelState extends ConsumerState<DemandStagePanel> {
+class _DemandStagePanelState extends ConsumerState<DemandStagePanel>
+    with WidgetsBindingObserver {
   Timer? _refreshTimer;
+  AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
+
+  static bool _isTerminalStatus(String? status) =>
+      status == DemandStatus.completed ||
+      status == DemandStatus.closed ||
+      status == DemandStatus.failed ||
+      status == DemandStatus.rejected;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncPolling(
+      ref.read(demandDetailProvider(widget.demandId)).valueOrNull?.status,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleState = state;
+    if (state != AppLifecycleState.resumed) {
+      _stopPolling();
+    } else {
+      _syncPolling(
+        ref.read(demandDetailProvider(widget.demandId)).valueOrNull?.status,
+      );
+    }
+  }
+
+  void _stopPolling() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
+
+  void _syncPolling(String? status) {
+    if (_isTerminalStatus(status) ||
+        _lifecycleState != AppLifecycleState.resumed) {
+      _stopPolling();
+      return;
+    }
+    if (_refreshTimer != null) return;
     // 延时审批与下一轮激活可能发生在对方端：定时重拉，截止时间/剩余时长自动同步
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
+      if (_lifecycleState != AppLifecycleState.resumed) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      final currentStatus =
+          ref.read(demandDetailProvider(widget.demandId)).valueOrNull?.status;
+      if (_isTerminalStatus(currentStatus)) {
+        _stopPolling();
+        return;
+      }
       ref.invalidate(demandStagesProvider(widget.demandId));
       ref.invalidate(demandExtendHistoryProvider(widget.demandId));
       // 整单截止跟随轮次同步，避免详情页顶部还停在顺延前的时间
@@ -52,12 +99,18 @@ class _DemandStagePanelState extends ConsumerState<DemandStagePanel> {
 
   @override
   void dispose() {
-    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopPolling();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(
+      demandDetailProvider(widget.demandId)
+          .select((async) => async.valueOrNull?.status),
+      (_, nextStatus) => _syncPolling(nextStatus),
+    );
     final stagesAsync = ref.watch(demandStagesProvider(widget.demandId));
 
     return stagesAsync.when(
@@ -190,6 +243,8 @@ class _StageTimelineItemState extends ConsumerState<_StageTimelineItem> {
     if (reviewing && _aiPollTimer == null) {
       _aiPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) return;
         ref.invalidate(demandStagesProvider(widget.demandId));
         ref.invalidate(demandDetailProvider(widget.demandId));
       });

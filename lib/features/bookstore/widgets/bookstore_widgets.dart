@@ -36,6 +36,12 @@ class WorkCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int? cacheWidth = width.isFinite && width > 0
+        ? (width * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 2048)
+            .toInt()
+        : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
@@ -46,6 +52,7 @@ class WorkCover extends StatelessWidget {
             : Image.network(
                 AppConfig.resolveAssetUrl(url),
                 fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
                 errorBuilder: (_, __, ___) => _placeholder(),
               ),
       ),

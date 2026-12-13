@@ -18,9 +18,17 @@ class TokenStorage {
   int _generation = 0;
   int _tokenGeneration = 0;
   Future<void>? _writes;
+  bool _loaded = false;
+  bool _legacyRefreshCleared = false;
 
   int get generation => _generation;
   int get tokenGeneration => _tokenGeneration;
+
+  Future<void> _purgeLegacyRefreshTokenOnce() async {
+    if (_legacyRefreshCleared) return;
+    await _secure.delete(AppConstants.kRefreshToken);
+    _legacyRefreshCleared = true;
+  }
 
   Future<void> _serialize(Future<void> Function() action) {
     final operation =
@@ -48,15 +56,19 @@ class TokenStorage {
     }
   }
 
-  Future<void> loadFromSecure() async {
+  Future<void> loadFromSecure({bool force = false}) async {
+    if (!force && _loaded && isLoggedIn && _writes == null) {
+      return;
+    }
     final generation = _generation;
     if (_writes != null) await _writes;
     final token = await _secure.read(AppConstants.kAccessToken);
-    // Remove the retired refresh token when upgrading an existing installation.
-    await _secure.delete(AppConstants.kRefreshToken);
+    // Remove the retired refresh token once when upgrading an existing installation.
+    await _purgeLegacyRefreshTokenOnce();
     if (generation == _generation) {
       _token = token;
       _tokenGeneration = generation;
+      _loaded = true;
     }
   }
 
@@ -68,10 +80,11 @@ class TokenStorage {
     final generation = ++_generation;
     return _serialize(() async {
       await _secure.write(AppConstants.kAccessToken, token);
-      await _secure.delete(AppConstants.kRefreshToken);
+      await _purgeLegacyRefreshTokenOnce();
       if (generation == _generation) {
         _token = token;
         _tokenGeneration = generation;
+        _loaded = true;
         if (user != null) await cacheUser(user);
       }
     });
@@ -83,8 +96,9 @@ class TokenStorage {
     _token = null;
     return _serialize(() async {
       await _secure.delete(AppConstants.kAccessToken);
-      await _secure.delete(AppConstants.kRefreshToken);
+      await _purgeLegacyRefreshTokenOnce();
       await _prefs.remove(AppConstants.spUserCache);
+      _loaded = true;
     });
   }
 

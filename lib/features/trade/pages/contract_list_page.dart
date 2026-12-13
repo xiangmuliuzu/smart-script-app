@@ -23,8 +23,11 @@ class ContractListPage extends ConsumerStatefulWidget {
 }
 
 class _ContractListPageState extends ConsumerState<ContractListPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final TabController _tabController;
+
+  @override
+  bool get wantKeepAlive => true;
 
   /// 每个 Tab 当前选中的状态筛选（null = 全部），切换 Tab 后各自保留。
   String? _buyerStatus;
@@ -65,6 +68,7 @@ class _ContractListPageState extends ConsumerState<ContractListPage>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final listAsync = ref.watch(contractListProvider(_params));
 
     return Scaffold(

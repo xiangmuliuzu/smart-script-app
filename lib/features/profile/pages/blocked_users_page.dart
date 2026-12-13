@@ -121,6 +121,10 @@ class _BlockedUserRow extends StatelessWidget {
                     : Image.network(
                         url,
                         fit: BoxFit.cover,
+                        cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context))
+                            .round()
+                            .clamp(1, 512)
+                            .toInt(),
                         errorBuilder: (_, __, ___) =>
                             const Icon(Icons.person, color: AppColors.text3),
                       ),

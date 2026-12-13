@@ -104,6 +104,12 @@ class CharacterPortrait extends StatelessWidget {
               Image.network(
                 AppConfig.resolveAssetUrl(imageUrl),
                 fit: BoxFit.contain,
+                cacheWidth: width.isFinite && width > 0
+                    ? (width * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(1, 2048)
+                        .toInt()
+                    : null,
                 errorBuilder: (_, __, ___) => placeholder,
               ),
             ],
@@ -182,6 +188,12 @@ class CharacterAvatarChip extends StatelessWidget {
             : Image.network(
                 AppConfig.resolveAssetUrl(imageUrl),
                 fit: BoxFit.cover,
+                cacheWidth: size.isFinite && size > 0
+                    ? (size * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(1, 1024)
+                        .toInt()
+                    : null,
                 errorBuilder: (_, __, ___) => placeholder,
               ),
       ),
@@ -232,6 +244,12 @@ class ItemArtwork extends StatelessWidget {
               width: size,
               height: size,
               fit: BoxFit.cover,
+              cacheWidth: size.isFinite && size > 0
+                  ? (size * MediaQuery.devicePixelRatioOf(context))
+                      .round()
+                      .clamp(1, 1024)
+                      .toInt()
+                  : null,
               errorBuilder: (_, __, ___) => glyph,
             ),
     );

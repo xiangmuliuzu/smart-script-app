@@ -19,8 +19,11 @@ class OrderListPage extends ConsumerStatefulWidget {
 }
 
 class _OrderListPageState extends ConsumerState<OrderListPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   static const _pageSize = 10;
+
+  @override
+  bool get wantKeepAlive => true;
 
   late final TabController _tabController;
   final _scrollController = ScrollController(keepScrollOffset: false);
@@ -130,6 +133,7 @@ class _OrderListPageState extends ConsumerState<OrderListPage>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
       appBar: AppBar(
         title: widget.embedded ? null : const Text('我的订单'),

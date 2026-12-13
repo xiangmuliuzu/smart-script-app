@@ -116,6 +116,13 @@ class VideoCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = AppConfig.resolveAssetUrl(url);
+    final w = width;
+    final int? cacheWidth = w != null && w.isFinite && w > 0
+        ? (w * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 2048)
+            .toInt()
+        : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
@@ -129,6 +136,7 @@ class VideoCover extends StatelessWidget {
               Image.network(
                 resolved,
                 fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
                 errorBuilder: (_, __, ___) => const _CoverPlaceholder(),
               )
             else

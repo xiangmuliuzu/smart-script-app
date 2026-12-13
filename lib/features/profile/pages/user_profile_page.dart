@@ -473,7 +473,15 @@ class _Avatar extends StatelessWidget {
         color: AppColors.primaryTint,
         child: url.isEmpty
             ? _fallback
-            : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback),
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                cacheWidth: (64 * MediaQuery.devicePixelRatioOf(context))
+                    .round()
+                    .clamp(1, 512)
+                    .toInt(),
+                errorBuilder: (_, __, ___) => _fallback,
+              ),
       ),
     );
   }

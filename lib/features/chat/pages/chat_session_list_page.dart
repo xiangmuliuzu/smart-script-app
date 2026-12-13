@@ -29,31 +29,31 @@ class ChatSessionListPage extends ConsumerStatefulWidget {
 class _ChatSessionListPageState extends ConsumerState<ChatSessionListPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  
-  /// 展开的分组（peerId 集合）
-  final Set<int> _expandedPeers = {};
+  bool _showConsultFab = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) {
-        setState(() {});
-      }
-    });
+    _tabController.addListener(_onTabChanged);
+  }
+
+  void _onTabChanged() {
+    final nextShowFab = _tabController.index == 2;
+    if (nextShowFab != _showConsultFab) {
+      setState(() => _showConsultFab = nextShowFab);
+    }
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(chatUnreadCountProvider);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('线上会话'),
@@ -75,22 +75,43 @@ class _ChatSessionListPageState extends ConsumerState<ChatSessionListPage>
       ),
       body: TabBarView(
         controller: _tabController,
-        children: [
-          _buildSessionList(null),
-          _buildSessionList(SessionType.trade),
-          _buildSessionList(SessionType.admin),
-          _buildSessionList(SessionType.demand),
+        children: const [
+          _ChatSessionListTab(sessionType: null),
+          _ChatSessionListTab(sessionType: SessionType.trade),
+          _ChatSessionListTab(sessionType: SessionType.admin),
+          _ChatSessionListTab(sessionType: SessionType.demand),
         ],
       ),
       // 咨询会话 Tab 显示发起咨询按钮
-      floatingActionButton: _tabController.index == 2
+      floatingActionButton: _showConsultFab
           ? const _AnimatedConsultButton()
           : null,
     );
   }
+}
 
-  Widget _buildSessionList(String? sessionType) {
-    final params = SessionListParams(sessionType: sessionType);
+class _ChatSessionListTab extends ConsumerStatefulWidget {
+  const _ChatSessionListTab({required this.sessionType});
+
+  final String? sessionType;
+
+  @override
+  ConsumerState<_ChatSessionListTab> createState() =>
+      _ChatSessionListTabState();
+}
+
+class _ChatSessionListTabState extends ConsumerState<_ChatSessionListTab>
+    with AutomaticKeepAliveClientMixin {
+  /// 展开的分组（peerId 集合）
+  final Set<int> _expandedPeers = {};
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final params = SessionListParams(sessionType: widget.sessionType);
     final asyncData = ref.watch(sessionListProvider(params));
 
     return RefreshIndicator(
@@ -116,10 +137,10 @@ class _ChatSessionListPageState extends ConsumerState<ChatSessionListPage>
           if (pagedData.isEmpty) {
             return const EmptyView(message: '暂无会话记录');
           }
-          
+
           // 按对方分组
           final grouped = _groupByPeer(pagedData.list);
-          
+
           // 排序分组：未读优先 > 最新消息时间
           grouped.sort((a, b) {
             // 有未读的排前面
@@ -128,7 +149,7 @@ class _ChatSessionListPageState extends ConsumerState<ChatSessionListPage>
             // 按最新消息时间排
             return b.latestTime.compareTo(a.latestTime);
           });
-          
+
           return ListView.builder(
             itemCount: grouped.length,
             itemBuilder: (context, index) {
@@ -156,76 +177,91 @@ class _ChatSessionListPageState extends ConsumerState<ChatSessionListPage>
 
   /// 按对方分组
   List<_PeerGroup> _groupByPeer(List<ChatSessionWithPeer> sessions) {
-    final Map<int, _PeerGroup> groups = {};
-    
+    final Map<int, List<ChatSessionWithPeer>> buckets = {};
+
     for (final session in sessions) {
-      final peerId = session.peerId;
-      if (!groups.containsKey(peerId)) {
-        groups[peerId] = _PeerGroup(
-          peerId: peerId,
-          peerName: session.peerName ?? '未知用户',
-          peerAvatar: session.peerAvatar,
-        );
-      }
-      groups[peerId]!.addSession(session);
+      buckets
+          .putIfAbsent(session.peerId, () => <ChatSessionWithPeer>[])
+          .add(session);
     }
-    
-    return groups.values.toList();
+
+    return [
+      for (final entry in buckets.entries)
+        _PeerGroup.fromSessions(
+          peerId: entry.key,
+          peerName: entry.value.first.peerName ?? '未知用户',
+          peerAvatar: entry.value.first.peerAvatar,
+          sessions: entry.value,
+        ),
+    ];
   }
 }
 
 /// 对方分组数据
 class _PeerGroup {
+  static final DateTime _fallbackTime = DateTime(2000);
+
   final int peerId;
   final String peerName;
   final String? peerAvatar;
-  final List<ChatSessionWithPeer> sessions = [];
-  
-  _PeerGroup({
+  final List<ChatSessionWithPeer> sessions;
+  final bool hasUnread;
+  final int totalUnread;
+  final DateTime? latestTimeOrNull;
+  final DateTime latestTime;
+  final String? latestMessage;
+
+  const _PeerGroup._({
     required this.peerId,
     required this.peerName,
-    this.peerAvatar,
+    required this.peerAvatar,
+    required this.sessions,
+    required this.hasUnread,
+    required this.totalUnread,
+    required this.latestTimeOrNull,
+    required this.latestTime,
+    required this.latestMessage,
   });
-  
-  void addSession(ChatSessionWithPeer session) {
-    sessions.add(session);
-  }
-  
-  /// 是否有未读消息
-  bool get hasUnread => sessions.any((s) => s.unread > 0);
-  
-  /// 总未读数
-  int get totalUnread => sessions.fold(0, (sum, s) => sum + s.unread);
-  
-  /// 最新消息时间
-  DateTime get latestTime => latestTimeOrNull ?? DateTime(2000);
 
-  /// 分组内最新的消息时间；一条时间都没有时为 null（分组头部据此决定显不显示）
-  DateTime? get latestTimeOrNull {
-    DateTime? latest;
+  factory _PeerGroup.fromSessions({
+    required int peerId,
+    required String peerName,
+    String? peerAvatar,
+    required List<ChatSessionWithPeer> sessions,
+  }) {
+    var totalUnread = 0;
+    DateTime? latestTime;
+    DateTime? latestMessageTime;
+    String? latestMessage;
+
     for (final s in sessions) {
+      totalUnread += s.unread;
       // 无消息的新会话以创建时间参与排序
       final t = s.session.lastMessageTime ?? s.session.createdAt;
-      if (t != null && (latest == null || t.isAfter(latest))) {
-        latest = t;
+      if (t != null && (latestTime == null || t.isAfter(latestTime))) {
+        latestTime = t;
+      }
+      final msgTime = s.session.lastMessageTime;
+      if (msgTime != null &&
+          (latestMessageTime == null || msgTime.isAfter(latestMessageTime))) {
+        latestMessageTime = msgTime;
+        latestMessage = s.session.lastMessage;
       }
     }
-    return latest;
+
+    return _PeerGroup._(
+      peerId: peerId,
+      peerName: peerName,
+      peerAvatar: peerAvatar,
+      sessions: sessions,
+      hasUnread: totalUnread > 0,
+      totalUnread: totalUnread,
+      latestTimeOrNull: latestTime,
+      latestTime: latestTime ?? _fallbackTime,
+      latestMessage: latestMessage,
+    );
   }
-  
-  /// 最新消息内容
-  String? get latestMessage {
-    ChatSessionWithPeer? latest;
-    for (final s in sessions) {
-      if (s.session.lastMessageTime != null) {
-        if (latest == null || s.session.lastMessageTime!.isAfter(latest.session.lastMessageTime!)) {
-          latest = s;
-        }
-      }
-    }
-    return latest?.session.lastMessage;
-  }
-  
+
   /// 会话数量
   int get sessionCount => sessions.length;
 }

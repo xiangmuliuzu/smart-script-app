@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -121,15 +122,20 @@ import 'route_paths.dart';
 const _loginRequired = '/login-required';
 
 /// 把 Riverpod 的 auth 状态变化桥接给 GoRouter 的 refreshListenable。
+///
+/// 仅订阅影响路由重定向的字段（登录态、实名审核态），避免昵称/头像/简介等资料刷新
+/// 触发整棵路由树无谓重算。
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
-    _sub = ref.listen(
-      authControllerProvider,
+    _sub = ref.listen<(AuthStatus, bool?)>(
+      authControllerProvider.select(
+        (s) => (s.status, s.user?.isRealNameApproved),
+      ),
       (_, __) => notifyListeners(),
     );
   }
 
-  late final ProviderSubscription<Object?> _sub;
+  late final ProviderSubscription<(AuthStatus, bool?)> _sub;
 
   @override
   void dispose() {
@@ -154,7 +160,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: RoutePath.splash,
-    debugLogDiagnostics: true,
+    debugLogDiagnostics: kDebugMode,
     refreshListenable: refresh,
     redirect: (context, state) {
       final auth = ref.read(authControllerProvider);

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -47,30 +46,37 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
   Quote? _latestQuote; // 最新报价（顶部议价栏展示的金额来源）
   ChatMessage? _quotedMessage; // 待引用的消息（输入框上方引用条展示）
   StreamSubscription<RealtimeEvent>? _realtimeSub;
+  Timer? _realtimeDebounce;
+  DateTime? _suppressEchoUntil;
 
   @override
   void initState() {
     super.initState();
-    // 输入文字或修改金额后立即刷新发送按钮可用态
-    _inputController.addListener(_onInputChanged);
-    _amountController.addListener(_onInputChanged);
-    // 长连接 chat 帧到达即刷新消息并标记已读，页面停留时无需手动重进
+    // 长连接 chat 帧到达即防抖刷新消息并标记已读，页面停留时无需手动重进
     _realtimeSub = ref.read(realtimeSocketProvider).events.listen((event) {
       if (!mounted) return;
       // 重连补拉：断线期间积压的报价变化与消息不能靠下一轮手动重进兜底
-      if (event.type != 'chat' && event.type != 'reconnect') return;
-      if (event.type == 'chat') {
-        final sessionId = event.payload['sessionId'];
-        if (sessionId is! num || sessionId.toInt() != widget.sessionId) return;
+      if (event.type == 'reconnect') {
+        _realtimeDebounce?.cancel();
+        _refreshFromRealtime();
+        return;
       }
-      ref.invalidate(messagesProvider(widget.sessionId));
-      // 报价/议价/接受都随 [报价]/[议价]/[订单] 系统消息推 chat 帧，
-      // 顶部议价栏（latestQuoteProvider）必须同帧刷新，否则横幅停在旧状态
-      final inquiryId = _tradeContext?.inquiryId;
-      if (inquiryId != null) {
-        ref.invalidate(latestQuoteProvider(inquiryId));
+      if (event.type != 'chat') return;
+      final sessionId = event.payload['sessionId'];
+      if (sessionId is! num || sessionId.toInt() != widget.sessionId) return;
+      // 本地刚发完消息且已主动失效时，跳过紧随其后的自身 echo，避免双次刷新
+      final senderId = event.payload['senderId'];
+      final isSelfEcho = senderId == null ||
+          (senderId is num && senderId.toInt() == _currentUserId());
+      final suppressUntil = _suppressEchoUntil;
+      if (isSelfEcho &&
+          suppressUntil != null &&
+          DateTime.now().isBefore(suppressUntil)) {
+        return;
       }
-      _markAsRead();
+      _realtimeDebounce?.cancel();
+      _realtimeDebounce =
+          Timer(const Duration(milliseconds: 300), _refreshFromRealtime);
     });
     // 进入页面时标记已读
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -78,25 +84,22 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
     });
   }
 
-  void _onInputChanged() {
+  void _refreshFromRealtime() {
     if (!mounted) return;
-    // QuoteInputCard 会在自身 build 中回填最新报价金额，同步触发的监听不能直接 setState
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks ||
-        phase == SchedulerPhase.midFrameMicrotasks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() {});
-      });
-      return;
+    ref.invalidate(messagesProvider(widget.sessionId));
+    // 报价/议价/接受都随 [报价]/[议价]/[订单] 系统消息推 chat 帧，
+    // 顶部议价栏（latestQuoteProvider）必须同帧刷新，否则横幅停在旧状态
+    final inquiryId = _tradeContext?.inquiryId;
+    if (inquiryId != null) {
+      ref.invalidate(latestQuoteProvider(inquiryId));
     }
-    setState(() {});
+    _markAsRead();
   }
 
   @override
   void dispose() {
+    _realtimeDebounce?.cancel();
     _realtimeSub?.cancel();
-    _inputController.removeListener(_onInputChanged);
-    _amountController.removeListener(_onInputChanged);
     _inputController.dispose();
     _amountController.dispose();
     _scrollController.dispose();
@@ -209,6 +212,7 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
     }
 
     setState(() => _isSending = true);
+    var shouldRefreshMessages = false;
     try {
       // 金额变化时先发送报价/议价；此时即使没有文字，也单独完成一次议价
       if (amountChanged) {
@@ -227,8 +231,8 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
         }
         _lastSentAmount = newAmountFen;
         ref.invalidate(latestQuoteProvider(ctx.inquiryId));
-        // 报价接口会生成 [报价]/[议价] 系统消息卡片，刷新列表
-        ref.invalidate(messagesProvider(widget.sessionId));
+        // 报价接口会生成 [报价]/[议价] 系统消息卡片，统一在本次发送结束时刷新一次列表
+        shouldRefreshMessages = true;
       }
 
       if (content.isNotEmpty) {
@@ -237,8 +241,7 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
             quoteMessageId: _quotedMessage?.messageId);
         _inputController.clear();
         if (_quotedMessage != null) setState(() => _quotedMessage = null);
-        // 刷新消息列表
-        ref.invalidate(messagesProvider(widget.sessionId));
+        shouldRefreshMessages = true;
         // 标记已读
         await _markAsRead();
       } else if (ctx != null && mounted) {
@@ -249,6 +252,12 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
         showAppToast(context, '发送失败：$e');
       }
     } finally {
+      if (shouldRefreshMessages && mounted) {
+        _realtimeDebounce?.cancel();
+        _suppressEchoUntil =
+            DateTime.now().add(const Duration(milliseconds: 500));
+        ref.invalidate(messagesProvider(widget.sessionId));
+      }
       if (mounted) setState(() => _isSending = false);
     }
   }
@@ -573,20 +582,26 @@ class _ChatDetailPageState extends ConsumerState<ChatDetailPage> {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton(
-          // 有文字可发消息；无文字但金额与顶部价格不同则单独发议价
-          onPressed: _canSendMessage ? _sendMessage : null,
-          tooltip: _canSendMessage ? '发送' : '输入消息，或修改上方金额后发送议价',
-          icon: _isSending
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  Icons.send,
-                  color: _canSendMessage ? AppColors.primary : AppColors.text3,
-                ),
+        ListenableBuilder(
+          listenable: Listenable.merge([_inputController, _amountController]),
+          builder: (context, _) {
+            final canSend = _canSendMessage;
+            return IconButton(
+              // 有文字可发消息；无文字但金额与顶部价格不同则单独发议价
+              onPressed: canSend ? _sendMessage : null,
+              tooltip: canSend ? '发送' : '输入消息，或修改上方金额后发送议价',
+              icon: _isSending
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      Icons.send,
+                      color: canSend ? AppColors.primary : AppColors.text3,
+                    ),
+            );
+          },
         ),
       ],
     );

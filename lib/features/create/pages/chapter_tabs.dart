@@ -35,7 +35,6 @@ class ChapterSummaryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = controller.text.replaceAll(RegExp(r'\s'), '').length;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
       children: [
@@ -78,8 +77,17 @@ class ChapterSummaryTab extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            Text('$words / 500 字',
-                style: const TextStyle(fontSize: 12, color: AppColors.text3)),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (_, value, __) {
+                final words =
+                    value.text.replaceAll(RegExp(r'\s'), '').length;
+                return Text(
+                  '$words / 500 字',
+                  style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                );
+              },
+            ),
             const Spacer(),
             const Text('生成正文与分镜都会参考',
                 style: TextStyle(fontSize: 12, color: AppColors.text3)),

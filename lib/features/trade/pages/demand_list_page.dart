@@ -39,8 +39,12 @@ class DemandSquareSection extends ConsumerStatefulWidget {
   ConsumerState<DemandSquareSection> createState() => DemandSquareSectionState();
 }
 
-class DemandSquareSectionState extends ConsumerState<DemandSquareSection> {
+class DemandSquareSectionState extends ConsumerState<DemandSquareSection>
+    with AutomaticKeepAliveClientMixin {
   static const int _pageSize = 20;
+
+  @override
+  bool get wantKeepAlive => true;
 
   final _searchController = TextEditingController();
   final _budgetMinCtrl = TextEditingController();
@@ -369,6 +373,7 @@ class DemandSquareSectionState extends ConsumerState<DemandSquareSection> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final statsAsync = ref.watch(demandStatsProvider);
     final stats = statsAsync.valueOrNull;
 

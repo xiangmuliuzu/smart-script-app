@@ -180,44 +180,26 @@ class BlueprintRepository {
   }) =>
       _works.updateWorkBase(workId, summary: summary, cover: cover);
 
-  /// 读取作品 + 台账并合成「作品资料」视图（没有任何资料时返回空资料）。
+  /// 将已读取的作品、台账、资料会话与章节资料合成为「作品资料」视图。
   ///
   /// 规则：以已确认的资料会话为准；没有资料会话时按台账宽松还原（[ledgerToBlueprint]）；
-  /// 最后用作品简介对齐故事核心（作品简介是作者在「设置」里维护的权威值）。
-  Future<StoryBlueprint> loadBlueprint(
-    int workId, {
+  /// 再补齐台账增补人物与各章出场新人物；最后用作品简介对齐故事核心。
+  StoryBlueprint composeBlueprint({
     required AuthorWorkItem? work,
-    WorkLedger? ledger,
-  }) async {
-    BlueprintSession? session;
-    try {
-      session = await workSession(workId);
-    } catch (_) {
-      // 老作品/网络抖动读不到资料会话时按台账兜底，不阻塞资料页。
-      session = null;
-    }
-    var resolvedLedger = ledger;
-    if (resolvedLedger == null) {
-      try {
-        resolvedLedger = await this.ledger(workId);
-      } catch (_) {
-        resolvedLedger = const WorkLedger();
-      }
-    }
+    required WorkLedger ledger,
+    required BlueprintSession? session,
+    required ChapterMetaTable chapterMetaTable,
+  }) {
     // 资料会话是权威来源；没有会话（旧作品 / 手工建的作品）才按台账宽松还原。
-    var blueprint = session?.blueprint ?? ledgerToBlueprint(resolvedLedger);
+    var blueprint = session?.blueprint ?? ledgerToBlueprint(ledger);
     if (session != null) {
       // 有会话时也要把台账里后来增补的人物合回来：续写的人物增补只写台账，
       // 不合并的话新人物在总体人物与人物档案里都看不到。
-      blueprint = mergeLedgerCharacters(blueprint, resolvedLedger);
+      blueprint = mergeLedgerCharacters(blueprint, ledger);
     }
-    try {
-      // AI 整理本章资料带出的新人物只存在于各章出场名单：补进总体资料，
-      // 章节页点该人物才能进档案建形象（读不到就跳过，不阻塞资料页）。
-      blueprint = mergeCastCharacters(blueprint, await chapterMeta(workId));
-    } catch (_) {
-      // 本章资料读取失败时按已有资料继续。
-    }
+    // AI 整理本章资料带出的新人物只存在于各章出场名单：补进总体资料，
+    // 章节页点该人物才能进档案建形象。
+    blueprint = mergeCastCharacters(blueprint, chapterMetaTable);
     final summary = (work?.summary ?? '').trim();
     if (summary.isNotEmpty && summary != blueprint.storyCore.summary) {
       blueprint = blueprint.copyWith(
@@ -230,6 +212,41 @@ class BlueprintRepository {
       );
     }
     return blueprint;
+  }
+
+  /// 读取作品 + 台账并合成「作品资料」视图（没有任何资料时返回空资料）。
+  ///
+  /// 规则：以已确认的资料会话为准；没有资料会话时按台账宽松还原（[ledgerToBlueprint]）；
+  /// 最后用作品简介对齐故事核心（作品简介是作者在「设置」里维护的权威值）。
+  Future<StoryBlueprint> loadBlueprint(
+    int workId, {
+    required AuthorWorkItem? work,
+    WorkLedger? ledger,
+    BlueprintSession? session,
+    bool hasSession = false,
+    ChapterMetaTable? chapterMetaTable,
+  }) async {
+    final sessionFuture = hasSession
+        ? Future<BlueprintSession?>.value(session)
+        : workSession(workId).catchError((_) => null);
+    final ledgerFuture = ledger != null
+        ? Future<WorkLedger>.value(ledger)
+        : this.ledger(workId).catchError((_) => const WorkLedger());
+    final chapterMetaFuture = chapterMetaTable != null
+        ? Future<ChapterMetaTable>.value(chapterMetaTable)
+        : chapterMeta(workId).catchError((_) => ChapterMetaTable.empty);
+
+    final results = await Future.wait<Object?>([
+      sessionFuture,
+      ledgerFuture,
+      chapterMetaFuture,
+    ]);
+    return composeBlueprint(
+      work: work,
+      session: results[0] as BlueprintSession?,
+      ledger: results[1] as WorkLedger,
+      chapterMetaTable: results[2] as ChapterMetaTable,
+    );
   }
 
   // ================================================================

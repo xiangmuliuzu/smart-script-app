@@ -22,7 +22,11 @@ class WorkPublishTab extends ConsumerStatefulWidget {
   ConsumerState<WorkPublishTab> createState() => _WorkPublishTabState();
 }
 
-class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
+class _WorkPublishTabState extends ConsumerState<WorkPublishTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   bool _submitting = false;
   bool _shelfing = false;
 
@@ -161,6 +165,7 @@ class _WorkPublishTabState extends ConsumerState<WorkPublishTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final work = widget.detail.work;
     final editable = work.editable;
     final isApproved = work.status == 'published';

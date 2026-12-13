@@ -40,7 +40,7 @@ void openAuthorStoryboard(
 }
 
 /// 本人作品的分镜目录。读取后端作者视图，包含审核中和未通过的记录。
-class WorkStoryboardTab extends ConsumerWidget {
+class WorkStoryboardTab extends ConsumerStatefulWidget {
   const WorkStoryboardTab({
     super.key,
     required this.workId,
@@ -53,8 +53,18 @@ class WorkStoryboardTab extends ConsumerWidget {
   final bool hasChapters;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = workStoryboardsProvider(workId);
+  ConsumerState<WorkStoryboardTab> createState() => _WorkStoryboardTabState();
+}
+
+class _WorkStoryboardTabState extends ConsumerState<WorkStoryboardTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final provider = workStoryboardsProvider(widget.workId);
     return Column(
       children: [
         Padding(
@@ -63,14 +73,16 @@ class WorkStoryboardTab extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  !hasChapters ? '先保存一章剧本，即可开始分镜。' : '每条分镜关联一个已有章节。',
+                  !widget.hasChapters
+                      ? '先保存一章剧本，即可开始分镜。'
+                      : '每条分镜关联一个已有章节。',
                   style: const TextStyle(color: AppColors.text2),
                 ),
               ),
-              if (editable && hasChapters)
+              if (widget.editable && widget.hasChapters)
                 TextButton.icon(
-                  onPressed: () =>
-                      context.push(RoutePath.aiStoryboardUrl(workId: workId)),
+                  onPressed: () => context
+                      .push(RoutePath.aiStoryboardUrl(workId: widget.workId)),
                   icon: const Icon(Icons.auto_awesome_outlined),
                   label: const Text('创作分镜'),
                 ),
@@ -120,8 +132,8 @@ class WorkStoryboardTab extends ConsumerWidget {
                                   reason,
                               ].join(' · ')),
                               trailing: const Icon(Icons.chevron_right),
-                              onTap: () =>
-                                  openAuthorStoryboard(context, workId, item),
+                              onTap: () => openAuthorStoryboard(
+                                  context, widget.workId, item),
                             );
                           },
                         ),

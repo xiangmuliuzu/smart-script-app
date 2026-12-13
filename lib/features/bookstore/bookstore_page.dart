@@ -138,10 +138,31 @@ class _BannerCarouselState extends ConsumerState<_BannerCarousel> {
   Timer? _timer;
   int _index = 0;
   int _count = 0;
+  bool _tickerEnabled = true;
 
   /// 上一次渲染用的 Banner 列表实例：用于识别「数据是否刷新出了一份新数据」。
   /// Riverpod 每次成功取数都会生成新列表实例，未取数的重建保持同一实例。
   List<BannerItem> _lastBanners = const <BannerItem>[];
+
+  @override
+  void initState() {
+    super.initState();
+    final initial =
+        ref.read(bannersProvider(widget.position)).valueOrNull ??
+            const <BannerItem>[];
+    _lastBanners = initial;
+    _count = initial.length;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.of(context);
+    if (_tickerEnabled != enabled || (enabled && _count >= 2 && _timer == null)) {
+      _tickerEnabled = enabled;
+      _syncAutoPlay();
+    }
+  }
 
   @override
   void dispose() {
@@ -150,24 +171,53 @@ class _BannerCarouselState extends ConsumerState<_BannerCarousel> {
     super.dispose();
   }
 
-  /// 按当前数量同步定时器；数据变化时重建，少于两张不轮播。
-  void _syncAutoPlay(int count) {
-    if (count == _count) return;
-    _count = count;
-    _timer?.cancel();
-    if (count < 2) return;
+  /// 按当前数量与可见态（TickerMode）同步定时器；隐藏 Tab 或少于两张不轮播。
+  void _syncAutoPlay() {
+    if (!_tickerEnabled || _count < 2) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_timer != null) return;
     _timer = Timer.periodic(_interval, (_) {
-      if (!mounted || !_controller.hasClients) return;
+      if (!mounted || !_tickerEnabled || !_controller.hasClients || _count < 2) {
+        return;
+      }
       _controller.animateToPage(
-        (_index + 1) % count,
+        (_index + 1) % _count,
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeOut,
       );
     });
   }
 
+  void _onBannersChanged(List<BannerItem> banners) {
+    final dataChanged = !identical(banners, _lastBanners);
+    _lastBanners = banners;
+    _count = banners.length;
+    if (dataChanged && _index != 0) {
+      if (_controller.hasClients) {
+        _controller.jumpToPage(0);
+      }
+      if (mounted) {
+        setState(() => _index = 0);
+      } else {
+        _index = 0;
+      }
+    }
+    _syncAutoPlay();
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<List<BannerItem>>>(
+      bannersProvider(widget.position),
+      (_, next) {
+        if (next.hasValue) {
+          _onBannersChanged(next.value ?? const <BannerItem>[]);
+        }
+      },
+    );
     final bannersAsync = ref.watch(bannersProvider(widget.position));
 
     // 首次加载（无历史数据）时渲染与轮播同高的灰底占位：否则数据到达瞬间 Banner
@@ -178,21 +228,6 @@ class _BannerCarouselState extends ConsumerState<_BannerCarousel> {
     }
 
     final banners = bannersAsync.valueOrNull ?? const <BannerItem>[];
-
-    // 定时器只在数据就绪后启动，且不在 build 过程中直接创建。
-    // 数据变化（数量变化或刷新出一份新数据）时下标归零并跳回首页：
-    // 否则下拉刷新后 Banner 变少，PageView 停在越界旧下标，自动轮播基于旧计数
-    // 还会跳到异常页。定时器本身的启停逻辑保持不变。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final dataChanged = !identical(banners, _lastBanners);
-      _lastBanners = banners;
-      if (dataChanged && _index != 0 && _controller.hasClients) {
-        setState(() => _index = 0);
-        _controller.jumpToPage(0);
-      }
-      _syncAutoPlay(banners.length);
-    });
 
     if (banners.isEmpty) {
       // 已加载但为空列表 / 首次加载失败：Banner 属装饰性内容，不占位，

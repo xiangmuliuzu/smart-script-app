@@ -32,6 +32,13 @@ class WorkDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(workDetailProvider(workId));
+    // 并行预热仅依赖 workId 的子区块接口，不阻塞主详情渲染，也不触发本页整树重建。
+    if (!detailAsync.hasError) {
+      ref.listen(workStoryboardSummaryProvider(workId), (_, __) {});
+      if (AuthGuard.isLoggedIn(ref)) {
+        ref.listen(workRatingProvider(workId), (_, __) {});
+      }
+    }
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -45,7 +52,22 @@ class WorkDetailPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(workDetailProvider(workId)),
         ),
         data: (work) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(workDetailProvider(workId)),
+          onRefresh: () async {
+            final loggedIn = AuthGuard.isLoggedIn(ref);
+            ref.invalidate(workDetailProvider(workId));
+            ref.invalidate(workStoryboardSummaryProvider(workId));
+            ref.invalidate(workPublishedVideosProvider(workId));
+            if (loggedIn) {
+              ref.invalidate(workRatingProvider(workId));
+              ref.invalidate(authorizedProvider(workId));
+              ref.invalidate(favoriteStatusProvider(workId));
+            }
+            try {
+              await ref.read(workDetailProvider(workId).future);
+            } catch (_) {
+              // 错误态由 watch(workDetailProvider) 接管展示。
+            }
+          },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),  // 留出底部栏空间，卡片左右留白
             children: [
@@ -418,6 +440,10 @@ class _AuthorLine extends ConsumerWidget {
                 : Image.network(
                     url,
                     fit: BoxFit.cover,
+                    cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(1, 512)
+                        .toInt(),
                     errorBuilder: (_, __, ___) =>
                         const Icon(Icons.person, size: 16, color: AppColors.text3),
                   ),
@@ -1638,6 +1664,12 @@ class _CharacterCard extends StatelessWidget {
                     : Image.network(
                         character.avatarUrl,
                         fit: BoxFit.cover,
+                        cacheWidth: (MediaQuery.sizeOf(context).width *
+                                0.4 *
+                                MediaQuery.devicePixelRatioOf(context))
+                            .round()
+                            .clamp(64, 1024)
+                            .toInt(),
                         errorBuilder: (_, __, ___) => placeholder,
                       ),
               ),
@@ -1749,6 +1781,10 @@ class _CharacterDetailSheet extends StatelessWidget {
                       width: 112,
                       height: 112,
                       fit: BoxFit.cover,
+                      cacheWidth: (112 * MediaQuery.devicePixelRatioOf(context))
+                          .round()
+                          .clamp(1, 1024)
+                          .toInt(),
                       errorBuilder: (_, __, ___) => placeholder,
                     ),
                   ),

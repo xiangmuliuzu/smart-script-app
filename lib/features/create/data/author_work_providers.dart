@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/cache_for.dart';
 import '../../user_center/data/paged_data.dart';
 import 'author_work_models.dart';
 import 'author_work_repository.dart';
@@ -64,5 +65,12 @@ final workCharactersProvider =
 
 /// 预置动漫头像库（全局缓存，选择弹层共用）。
 final avatarPresetsProvider = FutureProvider.autoDispose<List<AvatarPreset>>(
-  (ref) => ref.watch(authorWorkRepositoryProvider).listAvatarPresets(),
+  (ref) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result =
+        await ref.watch(authorWorkRepositoryProvider).listAvatarPresets();
+    if (!disposed) ref.cacheFor(const Duration(minutes: 2));
+    return result;
+  },
 );

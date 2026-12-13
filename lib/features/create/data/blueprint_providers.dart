@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import 'author_work_models.dart';
 import 'author_work_providers.dart';
 import 'create_providers.dart';
 import 'blueprint_models.dart';
@@ -38,20 +39,72 @@ final workBlueprintSessionProvider =
       ref.watch(blueprintRepositoryProvider).workSession(workId),
 );
 
+/// 作品资料页聚合结果：单轮并行拉取返回资料视图、章节资料与会话，避免重复请求。
+class WorkBlueprintBundle {
+  const WorkBlueprintBundle({
+    required this.blueprint,
+    required this.chapterMeta,
+    required this.session,
+  });
+
+  final StoryBlueprint blueprint;
+  final ChapterMetaTable chapterMeta;
+  final BlueprintSession? session;
+}
+
+Future<WorkBlueprintBundle> _fetchWorkBlueprintBundle(
+  Ref ref,
+  int workId,
+) async {
+  final repo = ref.watch(blueprintRepositoryProvider);
+  final detailFuture = ref.watch(authorWorkCatalogProvider(workId).future);
+  final ledgerFuture = ref
+      .watch(workLedgerProvider(workId).future)
+      .catchError((_) => const WorkLedger());
+  final sessionFuture = ref
+      .watch(workBlueprintSessionProvider(workId).future)
+      .catchError((_) => null);
+  final chapterMetaFuture = ref
+      .watch(workChapterMetaProvider(workId).future)
+      .catchError((_) => ChapterMetaTable.empty);
+
+  final results = await Future.wait<Object?>([
+    detailFuture,
+    ledgerFuture,
+    sessionFuture,
+    chapterMetaFuture,
+  ]);
+  final detail = results[0] as AuthorWorkDetail;
+  final ledger = results[1] as WorkLedger;
+  final session = results[2] as BlueprintSession?;
+  final chapterMeta = results[3] as ChapterMetaTable;
+
+  final blueprint = repo.composeBlueprint(
+    work: detail.work,
+    ledger: ledger,
+    session: session,
+    chapterMetaTable: chapterMeta,
+  );
+  return WorkBlueprintBundle(
+    blueprint: blueprint,
+    chapterMeta: chapterMeta,
+    session: session,
+  );
+}
+
+/// 作品资料完整聚合（资料视图 + 章节资料 + 资料会话），四路独立请求单轮并行。
+final workBlueprintBundleProvider =
+    FutureProvider.autoDispose.family<WorkBlueprintBundle, int>(
+  (ref, workId) => _fetchWorkBlueprintBundle(ref, workId),
+);
+
 /// 作品资料视图（结构化资料 + 台账改动合并），资料页与人物档案页共用。
 ///
 /// 台账只是资料的一份投影：读取失败时按空台账继续，资料页仍能展示已确认的设计。
 final workBlueprintProvider =
     FutureProvider.autoDispose.family<StoryBlueprint, int>((ref, workId) async {
-  final repo = ref.watch(blueprintRepositoryProvider);
-  final detail = await ref.watch(authorWorkCatalogProvider(workId).future);
-  WorkLedger ledger;
-  try {
-    ledger = await ref.watch(workLedgerProvider(workId).future);
-  } catch (_) {
-    ledger = const WorkLedger();
-  }
-  return repo.loadBlueprint(workId, work: detail.work, ledger: ledger);
+  final bundle = await _fetchWorkBlueprintBundle(ref, workId);
+  return bundle.blueprint;
 });
 
 /// 作品创作台账（章节页 AI 参考范围「作品资料」取它）。

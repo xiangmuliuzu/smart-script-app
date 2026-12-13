@@ -29,7 +29,11 @@ class DemandMyTasksSection extends ConsumerStatefulWidget {
       DemandMyTasksSectionState();
 }
 
-class DemandMyTasksSectionState extends ConsumerState<DemandMyTasksSection> {
+class DemandMyTasksSectionState extends ConsumerState<DemandMyTasksSection>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   /// 两个分段的句柄：发布/交付流程 pop 返回后由宿主触发重拉。
   final _publishedTabKey = GlobalKey<_MyTaskListTabState>();
   final _claimedTabKey = GlobalKey<_MyTaskListTabState>();
@@ -41,6 +45,7 @@ class DemandMyTasksSectionState extends ConsumerState<DemandMyTasksSection> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return DefaultTabController(
       length: 2,
       child: Column(

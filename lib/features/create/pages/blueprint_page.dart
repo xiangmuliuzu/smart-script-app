@@ -133,24 +133,18 @@ class _BlueprintPageState extends ConsumerState<BlueprintPage> {
         _syncBatchEpisodes(session.blueprint);
         return;
       }
-      final repo = ref.read(blueprintRepositoryProvider);
-      final latest =
-          await ref.read(workBlueprintProvider(widget.workId).future);
-      final meta = await ref
-          .read(workChapterMetaProvider(widget.workId).future)
-          .catchError((_) => ChapterMetaTable.empty);
+      final bundle =
+          await ref.read(workBlueprintBundleProvider(widget.workId).future);
       if (!mounted) return;
       setState(() {
-        _blueprint = latest;
-        _chapterMeta = meta;
+        _blueprint = bundle.blueprint;
+        _chapterMeta = bundle.chapterMeta;
+        if (bundle.session != null) {
+          _sessionId = bundle.session!.sessionId;
+        }
         _loading = false;
       });
-      _syncBatchEpisodes(latest);
-      // 会话编号：只有已确认的资料会话才能走 AI 重新整理；读取失败不影响展示。
-      unawaited(repo.workSession(widget.workId).then((session) {
-        if (!mounted || session == null) return;
-        setState(() => _sessionId = session.sessionId);
-      }).catchError((_) {}));
+      _syncBatchEpisodes(bundle.blueprint);
     } catch (e) {
       if (!mounted) return;
       setState(() {

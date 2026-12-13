@@ -101,6 +101,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   /// 悬浮 AI 弹层是否打开中（打开后隐藏胶囊，避免遮挡）。
   bool _aiSheetOpen = false;
 
+  /// 状态栏局部刷新通知（替代按键触发整页 setState）。
+  final ValueNotifier<int> _statusTick = ValueNotifier<int>(0);
+
   @override
   void initState() {
     super.initState();
@@ -118,6 +121,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   @override
   void dispose() {
     _autoSaveTimer?.cancel();
+    _statusTick.dispose();
     _titleCtrl.dispose();
     _summaryCtrl.dispose();
     _contentCtrl.dispose();
@@ -259,13 +263,21 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
   // 输入与保存
   // ================================================================
 
+  void _notifyStatus() {
+    if (mounted) _statusTick.value++;
+  }
+
   void _onChanged() {
     // 保存中的程序性回填（如详情刷新）不算用户修改。
     if (_savingSection) return;
+    final wasDirty = _dirty;
+    final wasFailed = _saveFailed;
     _dirty = true;
     _saveFailed = false;
     _scheduleAutoSave();
-    setState(() {});
+    if (!wasDirty || wasFailed) {
+      _notifyStatus();
+    }
   }
 
   /// 3 秒防抖自动保存（保存期间被拦下的修改由 [_save] 结束后补调度）。
@@ -276,7 +288,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
 
   void _onSummaryChanged() {
     _summaryDirty = true;
-    _showAiSummaryHint = false;
+    if (_showAiSummaryHint) {
+      setState(() => _showAiSummaryHint = false);
+    }
     _onChanged();
   }
 
@@ -826,8 +840,10 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
         : appendChapterText(existing, text);
     _contentCtrl.text = updated;
     _contentCtrl.selection = TextSelection.collapsed(offset: updated.length);
-    _textStarted = true;
-    _tab = _ChapterTab.text;
+    setState(() {
+      _textStarted = true;
+      _tab = _ChapterTab.text;
+    });
     _onChanged();
     _toast(existing.trim().isEmpty ? '已插入正文，可以继续改' : '已追加到正文末尾，可以继续改');
   }
@@ -843,8 +859,10 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     _storyboardCtrl.text = result.content;
     _storyboardCtrl.selection =
         TextSelection.collapsed(offset: result.content.length);
-    _storyboardStarted = true;
-    _tab = _ChapterTab.storyboard;
+    setState(() {
+      _storyboardStarted = true;
+      _tab = _ChapterTab.storyboard;
+    });
     _onStoryboardChanged();
     _toast('已应用 ${result.added} 个分镜，可继续修改');
   }
@@ -982,29 +1000,40 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
                       ],
                     ),
                   ),
-                  ChapterStatusBar(
-                    tabLabel: switch (_tab) {
-                      _ChapterTab.summary => '概要',
-                      _ChapterTab.text => '正文',
-                      _ChapterTab.storyboard => '分镜',
-                      _ChapterTab.meta => '本章资料',
-                    },
-                    detail: switch (_tab) {
-                      _ChapterTab.summary =>
-                        '${_summaryCtrl.text.replaceAll(RegExp(r'\s'), '').length} 字',
-                      _ChapterTab.text =>
-                        '${_contentCtrl.text.replaceAll(RegExp(r'\s'), '').length} 字',
-                      _ChapterTab.storyboard =>
-                        '${_storyboardCtrl.text.split('\n').where((line) => line.trim().isNotEmpty).length} 行',
-                      _ChapterTab.meta =>
-                        '${_meta.cast.length} 人 · ${_meta.items.length} 件',
-                    },
-                    saving: _saving,
-                    dirty: _dirty,
-                    failed: _saveFailed,
-                    editable: _editable,
-                    isFree: _canSetTrial && _isFree,
-                    onRetry: _autoSave,
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _statusTick,
+                      switch (_tab) {
+                        _ChapterTab.summary => _summaryCtrl,
+                        _ChapterTab.text => _contentCtrl,
+                        _ChapterTab.storyboard => _storyboardCtrl,
+                        _ChapterTab.meta => _statusTick,
+                      },
+                    ]),
+                    builder: (context, _) => ChapterStatusBar(
+                      tabLabel: switch (_tab) {
+                        _ChapterTab.summary => '概要',
+                        _ChapterTab.text => '正文',
+                        _ChapterTab.storyboard => '分镜',
+                        _ChapterTab.meta => '本章资料',
+                      },
+                      detail: switch (_tab) {
+                        _ChapterTab.summary =>
+                          '${_summaryCtrl.text.replaceAll(RegExp(r'\s'), '').length} 字',
+                        _ChapterTab.text =>
+                          '${_contentCtrl.text.replaceAll(RegExp(r'\s'), '').length} 字',
+                        _ChapterTab.storyboard =>
+                          '${_storyboardCtrl.text.split('\n').where((line) => line.trim().isNotEmpty).length} 行',
+                        _ChapterTab.meta =>
+                          '${_meta.cast.length} 人 · ${_meta.items.length} 件',
+                      },
+                      saving: _saving,
+                      dirty: _dirty,
+                      failed: _saveFailed,
+                      editable: _editable,
+                      isFree: _canSetTrial && _isFree,
+                      onRetry: _autoSave,
+                    ),
                   ),
                 ],
               ),

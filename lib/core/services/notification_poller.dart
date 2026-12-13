@@ -83,9 +83,9 @@ class NotificationPoller {
         _poll();
         break;
       case 'chat':
-        // 会话未读只在聊天页刷新过，底部导航/会话列表的红点靠这里联动
+        // 会话未读只在聊天页刷新过，底部导航/会话列表的红点靠这里联动；
+        // 聊天帧无需重拉站内信/公告列表。
         _ref.invalidate(chatUnreadCountProvider);
-        _poll();
         break;
     }
   }

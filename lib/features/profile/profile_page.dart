@@ -38,6 +38,9 @@ class ProfilePage extends ConsumerStatefulWidget {
 
 class _ProfilePageState extends ConsumerState<ProfilePage>
     with WidgetsBindingObserver {
+  static const Duration _resumeRefreshInterval = Duration(seconds: 60);
+  DateTime? _lastRefreshAt;
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +48,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     // 「我的」是身份信息的主要展示入口：进入时刷新全局身份（/auth/me），
     // 使后台运维端刚通过的实名审核等状态无需重新登录即可显示。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(authControllerProvider.notifier).refreshMe();
+      if (!mounted) return;
+      _lastRefreshAt = DateTime.now();
+      ref.read(authControllerProvider.notifier).refreshMe();
     });
   }
 
@@ -58,9 +63,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 从后台切回前台时刷新身份：审核状态可能在 App 处于后台期间于运维端变更。
-    if (state == AppLifecycleState.resumed) {
-      ref.read(authControllerProvider.notifier).refreshMe();
-    }
+    // 仅在页面可见且距离上次刷新超过 60 秒时触发，避免频繁切应用造成重复请求。
+    if (state != AppLifecycleState.resumed) return;
+    if (!mounted || !TickerMode.of(context)) return;
+    final now = DateTime.now();
+    final last = _lastRefreshAt;
+    if (last != null && now.difference(last) < _resumeRefreshInterval) return;
+    _lastRefreshAt = now;
+    ref.read(authControllerProvider.notifier).refreshMe();
   }
 
   @override
@@ -82,6 +92,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
           builder: (context) => RefreshIndicator(
             color: AppColors.primary,
             onRefresh: () async {
+              _lastRefreshAt = DateTime.now();
               ref.invalidate(shelfProvider);
               ref.invalidate(userProfileViewProvider(user.userId));
               await ref.read(authControllerProvider.notifier).refreshMe();
@@ -784,6 +795,12 @@ class _Avatar extends StatelessWidget {
             ? Image.network(
                 avatarUrl(avatar),
                 fit: BoxFit.cover,
+                cacheWidth: size.isFinite && size > 0
+                    ? (size * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(1, 1024)
+                        .toInt()
+                    : null,
                 errorBuilder: (_, __, ___) => _placeholder,
               )
             : _placeholder,
@@ -1595,7 +1612,7 @@ class _ShelfBook extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    work.cover.isEmpty ? _fallback() : _coverImage(),
+                    work.cover.isEmpty ? _fallback() : _coverImage(context),
                     // 仿真左侧书脊明暗折痕光泽
                     Positioned(
                       left: 0,
@@ -1671,13 +1688,23 @@ class _ShelfBook extends StatelessWidget {
 
   /// 真实封面图：与详情页/书城同一份 cover 数据、同一套 [AppConfig.resolveAssetUrl] 归一，
   /// 撑满网格并裁切；加载失败回退到渐变书封。
-  Widget _coverImage() => Image.network(
-        AppConfig.resolveAssetUrl(work.cover),
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
+  Widget _coverImage(BuildContext context) {
+    final displayWidth = (MediaQuery.sizeOf(context).width - 64) / 3;
+    final cacheWidth = displayWidth.isFinite && displayWidth > 0
+        ? (displayWidth * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1024)
+            .toInt()
+        : null;
+    return Image.network(
+      AppConfig.resolveAssetUrl(work.cover),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      cacheWidth: cacheWidth,
+      errorBuilder: (_, __, ___) => _fallback(),
+    );
+  }
 
   /// 封面缺失/加载失败时的兜底书封：深邃书卷渐变 + 书脊装订线 + 书名白字。
   Widget _fallback() => Container(

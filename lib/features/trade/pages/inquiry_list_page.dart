@@ -20,21 +20,18 @@ class InquiryListPage extends ConsumerStatefulWidget {
 }
 
 class _InquiryListPageState extends ConsumerState<InquiryListPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late TabController _tabController;
   String? _statusFilter;
   static const _pageSize = 10;
-  final _pagesByRole = <String, int>{};
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) {
-        setState(() {});
-      }
-    });
   }
 
   @override
@@ -45,6 +42,7 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('我的询盘'),
@@ -71,10 +69,16 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
             child: TabBarView(
               controller: _tabController,
               children: [
-                Consumer(
-                    builder: (_, ref, __) => _buildInquiryList(ref, 'buyer')),
-                Consumer(
-                    builder: (_, ref, __) => _buildInquiryList(ref, 'seller')),
+                _InquiryListTab(
+                  role: 'buyer',
+                  statusFilter: _statusFilter,
+                  pageSize: _pageSize,
+                ),
+                _InquiryListTab(
+                  role: 'seller',
+                  statusFilter: _statusFilter,
+                  pageSize: _pageSize,
+                ),
               ],
             ),
           ),
@@ -122,7 +126,6 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
         selected: selected,
         onSelected: (_) => setState(() {
           _statusFilter = value;
-          _pagesByRole.clear();
         }),
         selectedColor: AppColors.primaryTint,
         checkmarkColor: AppColors.primary,
@@ -132,13 +135,47 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
       ),
     );
   }
+}
 
-  Widget _buildInquiryList(WidgetRef ref, String role) {
+class _InquiryListTab extends ConsumerStatefulWidget {
+  const _InquiryListTab({
+    required this.role,
+    required this.statusFilter,
+    required this.pageSize,
+  });
+
+  final String role;
+  final String? statusFilter;
+  final int pageSize;
+
+  @override
+  ConsumerState<_InquiryListTab> createState() => _InquiryListTabState();
+}
+
+class _InquiryListTabState extends ConsumerState<_InquiryListTab>
+    with AutomaticKeepAliveClientMixin {
+  int _lastPage = 1;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didUpdateWidget(covariant _InquiryListTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.statusFilter != widget.statusFilter) {
+      _lastPage = 1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final role = widget.role;
     final params = InquiryListParams(
       role: role,
-      status: _statusFilter,
+      status: widget.statusFilter,
       pageNum: 1,
-      pageSize: _pageSize,
+      pageSize: widget.pageSize,
     );
     final listAsync = ref.watch(inquiryListProvider(params));
 
@@ -153,7 +190,7 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
           return const EmptyView(message: '暂无询盘记录');
         }
         final rows = {for (final row in pagedData.list) row.inquiryId: row};
-        final lastPage = _pagesByRole[role] ?? 1;
+        final lastPage = _lastPage;
         var hasMore = rows.length < pagedData.total;
         var loadingMore = false;
         var loadFailed = false;
@@ -177,13 +214,13 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
             ref.invalidate(
                 inquiryListProvider(params.copyWith(pageNum: lastPage)));
           } else {
-            setState(() => _pagesByRole[role] = lastPage + 1);
+            setState(() => _lastPage = lastPage + 1);
           }
         }
 
         return RefreshIndicator(
           onRefresh: () async {
-            setState(() => _pagesByRole.remove(role));
+            setState(() => _lastPage = 1);
             await WidgetsBinding.instance.endOfFrame;
             if (!mounted) return;
             ref.invalidate(inquiryListProvider(params));
@@ -195,7 +232,7 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
               return false;
             },
             child: ListView.builder(
-              key: ValueKey((role, _statusFilter)),
+              key: ValueKey((role, widget.statusFilter)),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: inquiries.length + (hasMore ? 1 : 0),
               itemBuilder: (context, index) {
@@ -227,11 +264,16 @@ class _InquiryListPageState extends ConsumerState<InquiryListPage>
             '${RoutePath.inquiryDetail}?id=${inquiry.inquiryId}',
           );
           if (result == true && mounted) {
-            setState(() => _pagesByRole.remove(role));
+            setState(() => _lastPage = 1);
             await WidgetsBinding.instance.endOfFrame;
-            if (mounted) ref.invalidate(inquiryListProvider(InquiryListParams(
-              role: role, status: _statusFilter, pageNum: 1, pageSize: _pageSize,
-            )));
+            if (mounted) {
+              ref.invalidate(inquiryListProvider(InquiryListParams(
+                role: role,
+                status: widget.statusFilter,
+                pageNum: 1,
+                pageSize: widget.pageSize,
+              )));
+            }
           }
         },
         borderRadius: BorderRadius.circular(12),

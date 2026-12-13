@@ -45,8 +45,14 @@ class _QuoteInputCardState extends ConsumerState<QuoteInputCard> {
   void _initFromQuote(Quote? quote) {
     if (_hasInitialized) return;
     if (quote != null && quote.amount != null) {
-      widget.amountController.text = (quote.amount! / 100).toStringAsFixed(2);
       _hasInitialized = true;
+      final formatted = (quote.amount! / 100).toStringAsFixed(2);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (widget.amountController.text.isEmpty) {
+          widget.amountController.text = formatted;
+        }
+      });
     }
   }
 

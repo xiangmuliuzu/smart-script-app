@@ -129,8 +129,16 @@ class _UserRow extends StatelessWidget {
                 child: url.isEmpty
                     ? Center(child: Text(nickname.substring(0, 1),
                         style: const TextStyle(color: AppColors.text1, fontWeight: FontWeight.w600)))
-                    : Image.network(url, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.person, color: AppColors.text3)),
+                    : Image.network(
+                        url,
+                        fit: BoxFit.cover,
+                        cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context))
+                            .round()
+                            .clamp(1, 512)
+                            .toInt(),
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.person, color: AppColors.text3),
+                      ),
               ),
             ),
             const SizedBox(width: 12),

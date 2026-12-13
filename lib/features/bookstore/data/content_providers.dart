@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/cache_for.dart';
 import '../../user_center/data/paged_data.dart';
 import 'bookstore_models.dart';
 import 'content_repository.dart';
+
+const Duration _kShortCacheTtl = Duration(minutes: 2);
 
 /// B 模块书城依赖注入（复用框架层网络栈，不新建 Dio）。
 
@@ -14,14 +17,28 @@ final contentRepositoryProvider = Provider<ContentRepository>(
 /// 首页 Banner 轮播，按展示位置取数：home_top 顶部 / home_middle 中部
 /// （接口文档 2.7.13 的 position 入参；后端已按状态与展示时间窗过滤）。
 final bannersProvider = FutureProvider.autoDispose.family<List<BannerItem>, String>(
-  (ref, position) => ref.watch(contentRepositoryProvider).listBanners(position: position),
+  (ref, position) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result = await ref
+        .watch(contentRepositoryProvider)
+        .listBanners(position: position);
+    if (!disposed) ref.cacheFor(_kShortCacheTtl);
+    return result;
+  },
 );
 
 /// 标签（作品列表的标签筛选项）。
 ///
 /// 标签墙体系下作品只按标签归属，筛选项直接取全量启用标签。
 final tagsProvider = FutureProvider.autoDispose<List<TagItem>>(
-  (ref) => ref.watch(contentRepositoryProvider).listTags(),
+  (ref) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result = await ref.watch(contentRepositoryProvider).listTags();
+    if (!disposed) ref.cacheFor(_kShortCacheTtl);
+    return result;
+  },
 );
 
 /// 作品分镜目录；与章节目录同级，作品没有分镜时也保留入口并显示空态。
@@ -51,14 +68,29 @@ final storyboardReadProvider = FutureProvider.autoDispose.family<
 /// 入参为频道ID；null 时由后端回落第一个频道。
 final categoryNavProvider =
     FutureProvider.autoDispose.family<CategoryNav, int?>(
-  (ref, channelId) =>
-      ref.watch(contentRepositoryProvider).categoryNav(channelId: channelId),
+  (ref, channelId) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result = await ref
+        .watch(contentRepositoryProvider)
+        .categoryNav(channelId: channelId);
+    if (!disposed) ref.cacheFor(_kShortCacheTtl);
+    return result;
+  },
 );
 
 /// 榜单：首页预览与榜单页共用；type 取 view/favorite/sale/rating/new，
 /// 返回载荷含 list 与 updatedAt（榜单更新时间）。
 final rankingProvider = FutureProvider.autoDispose.family<RankingPayload, String>(
-  (ref, type) => ref.watch(contentRepositoryProvider).listRankings(type: type, limit: 20),
+  (ref, type) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result = await ref
+        .watch(contentRepositoryProvider)
+        .listRankings(type: type, limit: 20);
+    if (!disposed) ref.cacheFor(_kShortCacheTtl);
+    return result;
+  },
 );
 
 /// 首页热门精选：按「首页热门」坑位取数（recommendStatus=home_hot）。
@@ -90,7 +122,13 @@ final searchRecommendProvider = FutureProvider.autoDispose<List<BookItem>>(
 
 /// 作品详情；未上架/不存在时后端按 404 拒绝，页面展示错误态。
 final workDetailProvider = FutureProvider.autoDispose.family<BookItem, int>(
-  (ref, workId) => ref.watch(contentRepositoryProvider).workDetail(workId),
+  (ref, workId) async {
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    final result = await ref.watch(contentRepositoryProvider).workDetail(workId);
+    if (!disposed) ref.cacheFor(_kShortCacheTtl);
+    return result;
+  },
 );
 
 /// 版权合作联系方式；无档案时 hasContact=false，展示范围为空。

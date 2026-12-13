@@ -30,7 +30,11 @@ class WorkSettingsTab extends ConsumerStatefulWidget {
 /// 作品标签数量上限（主分类 1 + 主题 2 + 角色 2 + 情节 2 = 最多 7 个，后端同样按 400 拒绝超限）。
 const int _kMaxWorkTags = 7;
 
-class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
+class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   late final TextEditingController _titleCtrl;
   late final TextEditingController _summaryCtrl;
 
@@ -490,6 +494,7 @@ class _WorkSettingsTabState extends ConsumerState<WorkSettingsTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final work = widget.detail.work;
     final editable = work.editable;
     // 标签库全量启用标签（与分类页同一数据源 GET /content/tags）

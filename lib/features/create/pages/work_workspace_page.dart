@@ -636,7 +636,7 @@ class _MissingMetaBanner extends StatelessWidget {
 ///
 /// 新建章节只保留底部整宽按钮这一个入口（取消右下角 FAB，避免与底部按钮重复、
 /// 遮住最后一条章节）。按钮固定在面板底部，空目录时同样可见。
-class _ChaptersPanel extends StatelessWidget {
+class _ChaptersPanel extends StatefulWidget {
   const _ChaptersPanel({
     required this.workId,
     required this.detail,
@@ -652,15 +652,25 @@ class _ChaptersPanel extends StatelessWidget {
   final VoidCallback onNewChapter;
 
   @override
+  State<_ChaptersPanel> createState() => _ChaptersPanelState();
+}
+
+class _ChaptersPanelState extends State<_ChaptersPanel>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Column(
       children: [
         Expanded(
           child: WorkChapterTab(
-            workId: workId,
-            chapters: detail.chapters,
-            editable: detail.work.editable,
-            metas: metas,
+            workId: widget.workId,
+            chapters: widget.detail.chapters,
+            editable: widget.detail.work.editable,
+            metas: widget.metas,
           ),
         ),
         Container(
@@ -670,7 +680,7 @@ class _ChaptersPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (detail.chapters.isNotEmpty)
+              if (widget.detail.chapters.isNotEmpty)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text(
@@ -678,11 +688,11 @@ class _ChaptersPanel extends StatelessWidget {
                     style: TextStyle(fontSize: 11.5, color: AppColors.text3),
                   ),
                 ),
-              if (detail.work.editable)
+              if (widget.detail.work.editable)
                 FilledButton.icon(
-                  onPressed: creating ? null : onNewChapter,
+                  onPressed: widget.creating ? null : widget.onNewChapter,
                   icon: const Icon(Icons.add, size: 18),
-                  label: Text(creating ? '正在生成…' : '新建章节'),
+                  label: Text(widget.creating ? '正在生成…' : '新建章节'),
                 ),
             ],
           ),

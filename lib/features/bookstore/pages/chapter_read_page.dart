@@ -134,9 +134,13 @@ int? _workIdFromError(Object error) {
   return null;
 }
 
-/// 正文排版：按换行切段，段间留白，长文行高放宽便于阅读。
-class _Reader extends StatelessWidget {
-  const _Reader({required this.detail, required this.content, required this.bodyFontSize});
+/// 正文排版：按换行切段并缓存段落列表，使用 ListView.builder 按需构建，避免长章首帧卡顿。
+class _Reader extends StatefulWidget {
+  const _Reader({
+    required this.detail,
+    required this.content,
+    required this.bodyFontSize,
+  });
 
   final ChapterDetail detail;
   final String content;
@@ -145,44 +149,87 @@ class _Reader extends StatelessWidget {
   final double bodyFontSize;
 
   @override
+  State<_Reader> createState() => _ReaderState();
+}
+
+class _ReaderState extends State<_Reader> {
+  late List<String> _paragraphs;
+
+  @override
+  void initState() {
+    super.initState();
+    _paragraphs = widget.content.split('\n');
+  }
+
+  @override
+  void didUpdateWidget(covariant _Reader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.content != widget.content) {
+      _paragraphs = widget.content.split('\n');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final paragraphs = content.split('\n');
-    return ListView(
+    final detail = widget.detail;
+    final bodyStyle = TextStyle(
+      fontSize: widget.bodyFontSize,
+      height: 1.9,
+      color: AppColors.text2,
+    );
+    return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
-      children: [
-        Text(
-          detail.chapterTitle.isEmpty ? '第 ${detail.chapterNo} 章' : detail.chapterTitle,
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w600,
-            color: AppColors.text1,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '共 ${detail.wordCount} 字',
-          style: const TextStyle(fontSize: 12, color: AppColors.text3),
-        ),
-        const SizedBox(height: 20),
-        for (final line in paragraphs)
-          if (line.trim().isEmpty)
-            const SizedBox(height: 10)
-          else
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                line,
-                style: TextStyle(fontSize: bodyFontSize, height: 1.9, color: AppColors.text2),
+      itemCount: _paragraphs.length + 2,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                detail.chapterTitle.isEmpty
+                    ? '第 ${detail.chapterNo} 章'
+                    : detail.chapterTitle,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.text1,
+                ),
               ),
-            ),
-        const SizedBox(height: 16),
-        const Text(
-          '— 本章结束 —',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: AppColors.text3),
-        ),
-        _ChapterNav(workId: detail.workId, currentChapterId: detail.chapterId),
-      ],
+              const SizedBox(height: 8),
+              Text(
+                '共 ${detail.wordCount} 字',
+                style: const TextStyle(fontSize: 12, color: AppColors.text3),
+              ),
+              const SizedBox(height: 20),
+            ],
+          );
+        }
+        if (index == _paragraphs.length + 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 16),
+              const Text(
+                '— 本章结束 —',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppColors.text3),
+              ),
+              _ChapterNav(
+                workId: detail.workId,
+                currentChapterId: detail.chapterId,
+              ),
+            ],
+          );
+        }
+        final line = _paragraphs[index - 1];
+        if (line.trim().isEmpty) {
+          return const SizedBox(height: 10);
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(line, style: bodyStyle),
+        );
+      },
     );
   }
 }
