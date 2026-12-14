@@ -13,15 +13,19 @@ flutter run
 
 App 默认连接公司内网 P06 部署 `http://192.168.100.3:1100/api/v1`，模拟器和真机均无需在本机启动后端。构建 Android 时按 `rules.md` 使用 JDK 17。
 
-## AI 创作与 AI 记录
+## 代码入口与创作流程
 
-「我的作品」右上角「新建」先选方式：**AI 创作** 进入 `/ai/create`（设定 → 大纲 → 章节三步），**自己编辑** 进入原来的新建作品表单。
+| 路径 | 用途 |
+| --- | --- |
+| `lib/main.dart`、`lib/app.dart` | 启动和应用装配。Dart SDK 约束见 [pubspec.yaml](pubspec.yaml) |
+| `lib/core/router/` | `route_paths.dart` 定义路径，`app_router.dart` 注册页面。底部入口为书城、任务广场、创作和个人中心 |
+| `lib/core/config/app_config.dart`、`lib/core/constants/api_endpoints.dart` | 服务地址、资源地址和接口常量 |
+| `lib/features/auth/`、`lib/features/user_center/` | 登录、扫码确认、资料与实名 |
+| `lib/features/create/`、`lib/features/ai/` | 作品工作台、蓝图和 AI 记录 |
+| `lib/features/trade/`、`lib/features/video/` | 任务与交付、视频生成和合集 |
+| `lib/features/update/` | 版本检查、下载与安装 |
 
-- 设定：书名、灵感、题材、集数、导演(skill)、模型；展示剩余积分。
-- 大纲：流式生成并实时列出已出现的分集；长按选中任意段落在菜单里选「修改这段」，填写意见后只重写这一段（流式原位替换，失败还原）；也可切「手动编辑」逐字改。
-- 章节：确认大纲时创建草稿作品，逐章生成并逐章落库；可停止、重试、展开预览，完成后进入作品工作台。
-
-章节正文的 prompt 带 `[AI创作]` 前缀落进 `sys_ai_write_record.input_prompt`，AI 记录页据此把「一次 AI 创作」的大纲与它生成的章节合并成一条「AI 创作」：展开可看设定、大纲和已生成章节，并可「继续这次创作」带回 AI 创作页；「记录管理」按整组勾选批量删除（后端 `DELETE /api/v1/content/ai/write-records`）。工作台等其他入口生成的正文没有标记，保持各自单条。
+`/ai/create` 收集作品设定并生成故事核心、世界规则、人物、物品和人物关系。进入 `/ai/blueprint` 核对资料，确认后取得 `workId`，再到作品工作台生成章节。排查问题时从 `ai_create_page.dart`、`lib/features/create/data/` 和 `lib/features/create/pages/blueprint_page.dart` 跟踪会话。相关请求见[后端联调说明](../smart-script-backend/docs/contracts/README.md)。
 
 ## 构建测试安装包
 
@@ -35,21 +39,7 @@ flutter build apk --debug
 
 ## 应用内更新（不上架）
 
-App 启动 / 切回前台 / 「我的 → 检查更新」时请求后端公开接口 `GET /api/v1/app/version`，
-按 `versionCode`（build 号）判断是否有新版本：有更新弹窗，可在应用内下载 APK，
-下载完成后调用系统安装器（首次需在系统设置允许「安装未知应用」）。
-自动弹窗（启动与切回前台）一天最多一次，按北京自然日记录（`SharedPreferences` 的
-`app_update_prompt_day`），下拉通知栏、回桌面再回来不会重复弹出；强制更新不受此限制，
-「我的 → 检查更新」也始终可手动触发。
-
-- 版本信息全部来自管理端「系统管理 → 参数设置」（`sys_config`），改完立即生效：
-  `app.version.android.versionName / versionCode / url / size / notes / minVersionCode / enabled`；
-  `minVersionCode` 大于手机当前 build 号时弹窗不可跳过（强制更新），`enabled=false` 可临时关闭提示。
-- 发布：`bash scripts/publish_apk.sh 1.0.1 2`（build 号必须递增），脚本会打 release 包、核对签名指纹、
-  把 APK 复制到后端 `uploadPath/app/` 并打印要填的参数。服务器启用 MinIO 时需把 APK 同步到公开桶
-  （`mc cp ... smartscript/smartscript-profile/app/`），否则 `/profile/app/xxx.apk` 会 404。
-- 覆盖安装要求新旧包同一签名，详见 `android/SIGNING.md`；缺签名配置时 release 构建会直接失败。
-- 平台限制：普通应用无法静默安装，最后一步的安装确认框由系统弹出；iOS 不支持这种方式。
+Android 通过 `GET /api/v1/app/version` 查询新版本，按 `versionCode` 比较，最终安装由系统确认。发版前核对[签名](android/SIGNING.md)，按[应用内更新上线清单](docs/应用内更新上线清单.md)发布和验证。
 
 ## 本地后端联调
 
@@ -59,15 +49,13 @@ App 启动 / 切回前台 / 「我的 → 检查更新」时请求后端公开�
 flutter run --dart-define=BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-图片/印章/作品封面这类公开媒体不取本机 `uploadPath`，一律从远端存储读（口径同 PC 端 vite dev 的 `VITE_REMOTE_MEDIA_BASE`），
-所以连本机后端联调也能看到别人上传的原件。要换存储地址用 `--dart-define=MEDIA_BASE_URL=https://your.host`；
-留空则退回接口所在 origin（单机部署）。合同签章材料带后端签名，仍回到签发它的那个后端，不受此项影响。
+公开媒体默认仍从 P06 获取。需要读取本机后端资源时，在上述命令末尾加 `--dart-define=MEDIA_BASE_URL=`，让媒体地址回退到接口所在的主机和端口。也可以显式指定媒体站点。签名材料始终使用签发服务地址。
 
 ## 校验
 
 ```powershell
 flutter analyze
-flutter test test/a5 test/a6 test/auth test/widget_test.dart
+flutter test test/auth test/create test/update test/video test/widget_test.dart
 ```
 
 `test/live/` 要求运行中的后端及 `LIVE_SMS_CODE` 等联调环境变量；其设置要求见测试文件。`integration_test/` 在设备或模拟器上运行。

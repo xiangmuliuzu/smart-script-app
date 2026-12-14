@@ -8,7 +8,7 @@
 - keystore：`release.keystore`（PKCS12，别名 `smartscript`，RSA 2048，有效期 10000 天，2026-11-17 生成）
 - 构建读取：`key.properties`（`storeFile / storePassword / keyAlias / keyPassword`）
 - 两者都被 `.gitignore` 忽略，**不会进仓库**
-- 仓库外备份：`C:\Users\cimu\smartscript-signing\`（含 key.properties，明文密码，自行妥善保管）
+- 仓库外备份应使用团队受控的密钥存储。换机时核对证书指纹，避免把密码写入版本库。
 
 证书指纹（核对用）：
 
@@ -20,7 +20,7 @@ SHA-256: 97:97:51:98:49:E1:E9:4B:50:00:93:51:EA:A0:2E:D3:31:1E:3A:88:82:5B:E1:98
 ## 换一台机器打包
 
 1. 把 keystore 与 key.properties 拷到新机器（**不要**通过 git）。
-2. 打印的 `storeFile` 必须指向新机器上 keystore 的真实位置：绝对路径或相对 `android/` 的路径都行，
+2. 配置中的 `storeFile` 必须指向新机器上 keystore 的真实位置：绝对路径或相对 `android/` 的路径都行，
    正斜杠最稳，例如 `storeFile=C:/Users/xxx/smartscript-signing/release.keystore`。
 3. 或者完全不拷 key.properties，用环境变量指定它的位置：
 
