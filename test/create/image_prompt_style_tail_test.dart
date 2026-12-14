@@ -128,5 +128,49 @@ void main() {
       expect(item, startsWith('【构图硬要求·最高优先级】'));
       expect(item, contains('最终构图确认'));
     });
+
+    test('档案生图备注拼在人物信息之后', () async {
+      final service = _serviceWithPrompts(<String, String>{
+        'ai.image.character_front': _realisticFront,
+      });
+      await service.ensureTemplates(8);
+      const withNote = BlueprintCharacter(name: '林九', note: '左眼下有一道疤');
+      final prompt = service.characterViewPrompt(withNote, 'front', styleId: 8);
+      expect(prompt.split('\n').last, '补充要求：左眼下有一道疤');
+      // 没写备注的人物不受影响
+      expect(
+        service.characterViewPrompt(_character, 'front', styleId: 8),
+        isNot(contains('补充要求')),
+      );
+    });
+
+    test('备注与调用方补充说明合成一行、重复只留一次', () async {
+      final service = _serviceWithPrompts(<String, String>{
+        'ai.image.character_front': '$_realisticFront整体画风：{{style}}。补充要求：{{notes}}',
+      });
+      await service.ensureTemplates(8);
+      const withNote = BlueprintCharacter(name: '林九', note: '披风');
+      final merged = service.characterViewPrompt(
+        const BlueprintCharacter(name: '林九', note: '眼角有疤'),
+        'front',
+        styleId: 8,
+        notes: '披风',
+      );
+      expect('补充要求'.allMatches(merged).length, 1);
+      expect(merged, contains('补充要求：披风；眼角有疤'));
+      final deduped = service.characterViewPrompt(withNote, 'front',
+          styleId: 8, notes: '披风');
+      expect('补充要求'.allMatches(deduped).length, 1);
+      expect('披风'.allMatches(deduped).length, 1);
+    });
+
+    test('物品备注进入内置提示词末尾', () {
+      final service = _serviceWithPrompts(<String, String>{});
+      final prompt = service.itemViewPrompt(
+        const BlueprintItem(name: '青铜铃', desc: '铜身开裂', note: '边缘磨损见铜绿'),
+        'front',
+      );
+      expect(prompt.split('\n').last, '补充要求：边缘磨损见铜绿');
+    });
   });
 }

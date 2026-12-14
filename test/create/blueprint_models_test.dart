@@ -294,6 +294,39 @@ void main() {
       expect(blueprint.isConfirmed, isTrue);
     });
 
+    test('生图备注走台账末格：解析读得到，写回不补空列', () {
+      const ledger = WorkLedger(
+        characters: '沈默（34/男）：主播｜清瘦｜克制｜找到来源｜说出真相｜火灾在场｜左眼下泪痣，卫衣墨绿',
+        props: '开盘母带｜1｜沈默｜被带走｜十年前的节目母带｜盒盖有一道裂纹',
+      );
+      final blueprint = ledgerToBlueprint(ledger);
+      expect(blueprint.characters.single.note, '左眼下泪痣，卫衣墨绿');
+      expect(blueprint.items.single.note, '盒盖有一道裂纹');
+      expect(blueprint.characters.single.secret, '火灾在场');
+
+      final written = blueprintToLedger(blueprint);
+      expect(written.characters,
+          '沈默（34/男）：主播｜清瘦｜克制｜找到来源｜说出真相｜火灾在场｜左眼下泪痣，卫衣墨绿');
+      expect(written.props, '开盘母带｜1｜沈默｜被带走｜十年前的节目母带｜盒盖有一道裂纹');
+
+      // 旧台账没有备注列：读回空串，写回也不因备注再多出一格竖线
+      const legacy = WorkLedger(characters: '沈默（34/男）：主播｜清瘦');
+      final legacyBlueprint = ledgerToBlueprint(legacy);
+      expect(legacyBlueprint.characters.single.note, '');
+      expect(blueprintToLedger(legacyBlueprint).characters.split('｜').length, 6);
+    });
+
+    test('台账内容里的竖线不会撑出多余列', () {
+      const blueprint = StoryBlueprint(
+        characters: [
+          BlueprintCharacter(name: '沈默', role: '主播｜兼职', note: '卫衣｜墨绿'),
+        ],
+      );
+      final line = blueprintToLedger(blueprint).characters;
+      expect(line.split('｜').length, 7);
+      expect(ledgerToBlueprint(WorkLedger(characters: line)).characters.single.note,
+          '卫衣 墨绿');
+    });
   });
 
   group('本章资料模型', () {

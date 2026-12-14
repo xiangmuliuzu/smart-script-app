@@ -57,6 +57,29 @@ class GalleryAsset {
   }
 }
 
+/// 图库素材的一页结果：total 用于算页数，page/pageSize 回显本次请求的窗口。
+class GalleryAssetPage {
+  const GalleryAssetPage({
+    required this.list,
+    required this.total,
+    required this.page,
+    required this.pageSize,
+  });
+
+  final List<GalleryAsset> list;
+  final int total;
+  final int page;
+  final int pageSize;
+
+  int get pageCount {
+    if (pageSize <= 0 || total <= 0) return 1;
+    return (total + pageSize - 1) ~/ pageSize;
+  }
+
+  bool get hasPrev => page > 1;
+  bool get hasNext => page < pageCount;
+}
+
 class _GeneratedImage {
   const _GeneratedImage({required this.url, required this.arkUrl});
 
@@ -207,13 +230,13 @@ class BlueprintImageService {
   }
 
   /// 图库免费素材（人物三视图一组三张，不产生 AI 调用）。
-  Future<List<GalleryAsset>> galleryAssets({
+  Future<GalleryAssetPage> galleryAssets({
     String? style,
     String? keyword,
     int page = 1,
     int pageSize = 20,
   }) async {
-    final rows = await _api.get<List<Map<String, dynamic>>>(
+    final payload = await _api.get<dynamic>(
       ApiEndpoints.aiGalleryAssets,
       query: <String, dynamic>{
         if (style != null && style.isNotEmpty) 'style': style,
@@ -221,12 +244,18 @@ class BlueprintImageService {
         'page': page,
         'pageSize': pageSize,
       },
-      parser: _listParser,
+      parser: (raw) => raw,
     );
-    return [
-      for (final row in rows ?? const <Map<String, dynamic>>[])
+    // 新接口下发 {total, list}，旧包直接把数组放在 data：两种都认，翻页不被后端发布顺序卡住。
+    final rows = payload is List
+        ? payload
+        : (payload is Map ? (payload['list'] as List? ?? const []) : const []);
+    final list = <GalleryAsset>[
+      for (final row in rows.whereType<Map>())
         GalleryAsset(
-          id: row['id'] is num ? (row['id'] as num).toInt() : int.tryParse('${row['id']}') ?? 0,
+          id: row['id'] is num
+              ? (row['id'] as num).toInt()
+              : int.tryParse('${row['id']}') ?? 0,
           name: '${row['name'] ?? ''}',
           style: '${row['style'] ?? ''}',
           views: <String, String>{
@@ -235,6 +264,15 @@ class BlueprintImageService {
           },
         ),
     ];
+    final total = payload is Map
+        ? (int.tryParse('${payload['total']}') ?? list.length)
+        : list.length;
+    return GalleryAssetPage(
+      list: list,
+      total: total < list.length ? list.length : total,
+      page: page,
+      pageSize: pageSize,
+    );
   }
 
   // ================================================================
@@ -319,6 +357,17 @@ class BlueprintImageService {
     return lines.where((line) => line.trim().isNotEmpty).join('\n');
   }
 
+  /// 档案里的「生图备注」与调用方传入的补充说明合成末尾的「补充要求」。
+  /// 备注写在画风与人物信息之后；两处内容重复时只留一次。
+  String _mergeNotes(Iterable<String> parts) {
+    final kept = <String>[];
+    for (final part in parts) {
+      final text = part.trim();
+      if (text.isNotEmpty && !kept.contains(text)) kept.add(text);
+    }
+    return kept.join('；');
+  }
+
   Map<String, String> _characterVars(
     BlueprintCharacter character,
     ({String key, String label, String viewCaption, String direction}) view,
@@ -338,6 +387,7 @@ class BlueprintImageService {
       'viewCaption': view.viewCaption,
       'direction': view.direction,
       'style': style,
+      'note': character.note.trim(),
       'notes': notes,
     };
   }
@@ -360,6 +410,7 @@ class BlueprintImageService {
       'viewCaption': view.viewCaption,
       'direction': view.direction,
       'style': style,
+      'note': item.note.trim(),
       'notes': notes,
     };
   }
@@ -378,9 +429,10 @@ class BlueprintImageService {
     );
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId);
+    final tail = _mergeNotes([notes, character.note]);
     if (remote.isNotEmpty) {
-      final rendered = _renderTemplate(remote, _characterVars(character, view, style, notes));
-      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, notes);
+      final rendered = _renderTemplate(remote, _characterVars(character, view, style, tail));
+      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, tail);
     }
     final identity = [character.age, character.gender]
         .where((v) => v.trim().isNotEmpty)
@@ -402,7 +454,7 @@ class BlueprintImageService {
       '不要：只画大腿以上或膝盖以上的半身像、裁切掉脚部或头顶、任何文字与标注、水印、多余人物、镜面分身、同图多视角拼图、背景道具、畸形的手指。',
       _checkBody,
       if (style.trim().isNotEmpty) '整体画风：$style',
-      if (notes.trim().isNotEmpty) '补充要求：$notes',
+      if (tail.trim().isNotEmpty) '补充要求：$tail',
     ].join('\n');
   }
 
@@ -420,9 +472,10 @@ class BlueprintImageService {
     );
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId);
+    final tail = _mergeNotes([notes, item.note]);
     if (remote.isNotEmpty) {
-      final rendered = _renderTemplate(remote, _itemVars(item, view, style, notes));
-      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, notes);
+      final rendered = _renderTemplate(remote, _itemVars(item, view, style, tail));
+      if (rendered.trim().isNotEmpty) return _withTail(rendered, style, tail);
     }
     final withRef = viewKey != 'front';
     return [
@@ -439,7 +492,7 @@ class BlueprintImageService {
       '不要：被裁切局部的道具、画面中出现第二个物体、文字与标注、水印、手持的人、复杂场景背景。',
       _checkItem,
       if (style.trim().isNotEmpty) '整体画风：$style',
-      if (notes.trim().isNotEmpty) '补充要求：$notes',
+      if (tail.trim().isNotEmpty) '补充要求：$tail',
     ].join('\n');
   }
 

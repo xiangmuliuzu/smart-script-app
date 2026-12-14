@@ -635,12 +635,24 @@ class _GallerySheet extends ConsumerStatefulWidget {
 }
 
 class _GallerySheetState extends ConsumerState<_GallerySheet> {
+  // 一屏一页：2 列 × 3 行 = 6 组，翻页比长列表滚动快，也不会一次拉回上百张图。
+  static const int _pageSize = 6;
+
   final TextEditingController _keyword = TextEditingController();
+  final ScrollController _scroll = ScrollController();
   String _style = '';
   List<GalleryAsset> _rows = const [];
+  int _page = 1;
+  int _total = 0;
   bool _loading = true;
   String? _error;
   GalleryAsset? _picked;
+
+  int get _pageCount {
+    if (_total <= 0) return 1;
+    final pages = (_total + _pageSize - 1) ~/ _pageSize;
+    return pages < 1 ? 1 : pages;
+  }
 
   @override
   void initState() {
@@ -651,21 +663,32 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
   @override
   void dispose() {
     _keyword.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({int page = 1}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final rows = await ref.read(blueprintImageServiceProvider).galleryAssets(
+      final result = await ref.read(blueprintImageServiceProvider).galleryAssets(
             style: _style,
             keyword: _keyword.text,
-            pageSize: 60,
+            page: page,
+            pageSize: _pageSize,
           );
-      if (mounted) setState(() => _rows = rows);
+      if (mounted) {
+        setState(() {
+          _rows = result.list;
+          _total = result.total;
+          _page = result.page;
+          _picked = null;
+        });
+        // 换页后回到网格顶部，否则视口会停在上末页的滚动位置。
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -738,7 +761,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                     child: TextField(
                       controller: _keyword,
                       textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _load(),
+                      onSubmitted: (_) => _load(page: 1),
                       style: const TextStyle(fontSize: 12.5),
                       decoration: InputDecoration(
                         hintText: '搜索素材名称',
@@ -784,7 +807,8 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                         side: const BorderSide(color: AppColors.divider),
                         onSelected: (_) {
                           setState(() => _style = option.value);
-                          _load();
+                          // 换筛选条件必须回第 1 页，否则可能停在上一次筛选的第 N 页看到空列表。
+                          _load(page: 1);
                         },
                       ),
                     ),
@@ -815,6 +839,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                                       fontSize: 12.5, color: AppColors.text3)),
                             )
                           : GridView.builder(
+                              controller: _scroll,
                               padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
@@ -903,6 +928,40 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                               },
                             ),
             ),
+            if (!_loading && _error == null && _pageCount > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _page > 1 ? () => _load(page: _page - 1) : null,
+                      icon: const Icon(Icons.chevron_left, size: 18),
+                      label: const Text('上一页'),
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          visualDensity: VisualDensity.compact),
+                    ),
+                    Text(
+                      '第 $_page / $_pageCount 页 · 共 $_total 组',
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppColors.text3),
+                    ),
+                    TextButton.icon(
+                      onPressed: _page < _pageCount
+                          ? () => _load(page: _page + 1)
+                          : null,
+                      icon: const Icon(Icons.chevron_right, size: 18),
+                      label: const Text('下一页'),
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          visualDensity: VisualDensity.compact),
+                    ),
+                  ],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
               child: Row(
