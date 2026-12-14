@@ -33,11 +33,6 @@ class AiCreationPage extends ConsumerWidget {
           FeatureGrid(
             items: [
               FeatureGridItem(
-                icon: Icons.auto_stories,
-                label: 'AI 剧本续写',
-                onTap: () => context.push(RoutePath.aiOutline),
-              ),
-              FeatureGridItem(
                 icon: Icons.movie_creation_outlined,
                 label: 'AI 分镜',
                 onTap: () => context.push(RoutePath.aiStoryboard),

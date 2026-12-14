@@ -387,7 +387,6 @@ class RoutePath {
   static const String welfarePointsDetail = '/welfare/points-detail';
   static const String welfareExchangeRecords = '/welfare/exchange-records';
   static const String aiCenter = '/ai';
-  static const String aiOutline = '/ai/outline';
 
   /// AI 创作页（设定 → 大纲 → 章节，创作链路专用）。
   static const String aiCreate = '/ai/create';
@@ -563,7 +562,6 @@ class RouteName {
   static const String welfarePointsDetail = 'welfarePointsDetail';
   static const String welfareExchangeRecords = 'welfareExchangeRecords';
   static const String aiCenter = 'aiCenter';
-  static const String aiOutline = 'aiOutline';
   static const String aiCreate = 'aiCreate';
   static const String aiBlueprint = 'aiBlueprint';
   static const String blueprintCharacter = 'blueprintCharacter';

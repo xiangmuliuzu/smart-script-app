@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../ai/widgets/ai_model_selector.dart';
 import '../../ai/widgets/ai_skill_selector.dart';
@@ -94,6 +93,13 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
   String? get _genreValue {
     final current = widget.selectedGenre.trim();
     return current.isEmpty ? null : current;
+  }
+
+  /// 计划集数：只允许下拉选择 1–50，空值或越界一律回落到 12。
+  int get _episodeValue {
+    final parsed = int.tryParse(widget.episodeController.text.trim());
+    if (parsed == null || parsed < 1 || parsed > 50) return 12;
+    return parsed;
   }
 
   @override
@@ -265,19 +271,28 @@ class _BlueprintSetupFormState extends State<BlueprintSetupForm> {
             child: Row(
               children: [
                 SizedBox(
-                  width: 76,
-                  child: TextField(
-                    controller: widget.episodeController,
-                    enabled: widget.enabled,
-                    maxLength: 2,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    textAlign: TextAlign.center,
+                  width: 88,
+                  child: DropdownButtonFormField<int>(
+                    key: ValueKey<int>(_episodeValue),
+                    value: _episodeValue,
+                    isExpanded: true,
+                    isDense: true,
                     decoration: const InputDecoration(
-                      hintText: '12',
                       counterText: '',
                       isDense: true,
+                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     ),
+                    items: [
+                      for (var i = 1; i <= 50; i++)
+                        DropdownMenuItem<int>(value: i, child: Text('$i')),
+                    ],
+                    onChanged: widget.enabled
+                        ? (value) {
+                            if (value == null) return;
+                            widget.episodeController.text = '$value';
+                            setState(() {});
+                          }
+                        : null,
                   ),
                 ),
                 const SizedBox(width: 10),
