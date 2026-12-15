@@ -48,6 +48,7 @@ class BlueprintImagesPanel extends ConsumerStatefulWidget {
 class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   /// 当前有效地址（已存 + 本轮新生成），键 front/side/back。
   Map<String, String> _urls = {};
+
   /// 本轮真正扣费出图的视角，用于失败时判断还有多少成品需要保住。
   Map<String, String> _billed = {};
   bool get _hasBilled => _billed.isNotEmpty;
@@ -61,6 +62,10 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   int _styleId = 0;
   List<ImageStyleOption> _styles = const [];
   int? _resolvedSessionId;
+
+  /// 生图要求输入框的内容：切换生图类型（整套 / 只出某视角）甚至换个人都原样留着，
+  /// 只有离开本面板才丢，免得用户写完要求一点错按钮就白写。
+  String _promptNotes = '';
 
   bool get _isCharacter => widget.character != null;
 
@@ -135,7 +140,23 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
   // 动作
   // ================================================================
 
-  Future<void> _generate({List<String>? only}) async {
+  /// 生图按钮统一入口：先弹提示词输入框，点「开始生图」才真正计费出图。
+  Future<void> _openPrompt({List<String> only = const []}) async {
+    if (_busy || _splitting) return;
+    final result = await showImagePromptSheet(
+      context,
+      entryName: _entryName,
+      views: _views,
+      initialOnly: only,
+      initialNotes: _promptNotes,
+    );
+    if (result == null) return;
+    _promptNotes = result.notes;
+    if (!result.start) return;
+    await _generate(only: result.only, notes: result.notes);
+  }
+
+  Future<void> _generate({List<String>? only, String notes = ''}) async {
     if (_busy || _splitting) return;
     final service = ref.read(blueprintImageServiceProvider);
     final lockId = '${_isCharacter ? 'character' : 'item'}:$_entryKey';
@@ -165,6 +186,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           widget.character!,
           style: widget.artStyle,
           styleId: _styleId,
+          notes: notes,
           only: only,
           onProgress: onProgress,
           onViewReady: onViewReady,
@@ -174,6 +196,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           widget.item!,
           style: widget.artStyle,
           styleId: _styleId,
+          notes: notes,
           only: only,
           onProgress: onProgress,
           onViewReady: onViewReady,
@@ -181,7 +204,9 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
       }
       if (!mounted) return;
       setState(() => _busy = false);
-      if (_isCharacter && redrawsFront) await _cropPortrait(_urls['front'] ?? '');
+      if (_isCharacter && redrawsFront) {
+        await _cropPortrait(_urls['front'] ?? '');
+      }
       await _persist();
     } on ApiException catch (e) {
       await _recoverPartial(e.message);
@@ -287,8 +312,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           );
         } else {
           if (mounted) {
-            setState(() =>
-                _error = '图片仅在本次打开期间显示，无法保存到资料');
+            setState(() => _error = '图片仅在本次打开期间显示，无法保存到资料');
           }
           return;
         }
@@ -309,8 +333,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
           );
         } else {
           if (mounted) {
-            setState(() =>
-                _error = '图片仅在本次打开期间显示，无法保存到资料');
+            setState(() => _error = '图片仅在本次打开期间显示，无法保存到资料');
           }
           return;
         }
@@ -377,7 +400,7 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
               ),
             if (_isCharacter) const SizedBox(width: 8),
             FilledButton.icon(
-              onPressed: _busy || _splitting ? null : () => _generate(),
+              onPressed: _busy || _splitting ? null : () => _openPrompt(),
               icon: _busy
                   ? const SizedBox(
                       width: 14,
@@ -401,8 +424,8 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
               ? '三视图串行生成中（约 1-3 分钟），正面图会作为侧/背参考锁定同一角色。'
               : '先出正面，再以正面为参考出侧面、背面；每张消耗 50 积分，完成后自动裁剪证件照。'
                   '某个视角构图不满意，用「只重出」单张补，不必三张重画。',
-          style: const TextStyle(fontSize: 10.5, height: 1.5, color: AppColors.text3),
-
+          style: const TextStyle(
+              fontSize: 10.5, height: 1.5, color: AppColors.text3),
         ),
         if (hasAny && !_busy && !_splitting) ...[
           const SizedBox(height: 6),
@@ -416,7 +439,9 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: OutlinedButton(
-                    onPressed: () => _generate(only: [view.key]),
+                    onPressed: _busy || _splitting
+                        ? null
+                        : () => _openPrompt(only: [view.key]),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 30),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -469,6 +494,116 @@ class _BlueprintImagesPanelState extends ConsumerState<BlueprintImagesPanel> {
       ),
     );
   }
+}
+
+/// 生图前的提示词弹层（点「开始生图」才真正扣费出图）。
+///
+/// 弹层里的类型切换只改 `only`，输入框复用同一个 controller，
+/// 所以从「整套三视图」切到「只出侧面」不会把用户刚写的要求清掉。
+Future<({bool start, String notes, List<String>? only})?> showImagePromptSheet(
+  BuildContext context, {
+  required String entryName,
+  required List<
+          ({String key, String label, String viewCaption, String direction})>
+      views,
+  required List<String> initialOnly,
+  required String initialNotes,
+}) {
+  final controller = TextEditingController(text: initialNotes);
+  // 选中项与输入框都待在弹层作用域里：StatefulBuilder 重建只刷新 UI，选择不会退回初始值。
+  var only = List<String>.from(initialOnly);
+  return showModalBottomSheet<({bool start, String notes, List<String>? only})>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (ctx, setSheetState) {
+        final count = only.isEmpty ? views.length : only.length;
+        void finish(bool start) => Navigator.of(sheetContext).pop((
+              start: start,
+              notes: controller.text.trim(),
+              only: start && only.isNotEmpty ? only : null,
+            ));
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+              16, 14, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('AI 生图要求',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text1)),
+              const SizedBox(height: 2),
+              Text('用于「$entryName」· 内容作为「补充要求」拼在画风与档案信息之后',
+                  style:
+                      const TextStyle(fontSize: 11.5, color: AppColors.text3)),
+              const SizedBox(height: 10),
+              const Text('生图类型',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.text3)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final option in [
+                    (key: '', label: '整套三视图（${views.length} 张）'),
+                    for (final view in views)
+                      (key: view.key, label: '只出${view.label}'),
+                  ])
+                    ChoiceChip(
+                      label: Text(option.label),
+                      labelStyle: const TextStyle(fontSize: 12),
+                      visualDensity: VisualDensity.compact,
+                      selected: only.isEmpty
+                          ? option.key.isEmpty
+                          : only.contains(option.key),
+                      onSelected: (_) => setSheetState(() {
+                        only = option.key.isEmpty
+                            ? <String>[]
+                            : <String>[option.key];
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                minLines: 5,
+                maxLines: 8,
+                maxLength: 500,
+                textInputAction: TextInputAction.newline,
+                decoration: const InputDecoration(
+                  hintText: '写下这一次要的样子：服装与配色、发型、材质、气质，'
+                      '必须出现或必须避开的细节…留空则按档案信息直接生成',
+                  counterText: '',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text('预计消耗：$count 张 × 50 = ${count * 50} 积分；证件照由正面图裁剪，不另耗积分。',
+                  style:
+                      const TextStyle(fontSize: 10.5, color: AppColors.text3)),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                      onPressed: () => finish(false), child: const Text('取消')),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () => finish(true),
+                    icon: const Icon(Icons.auto_awesome, size: 16),
+                    label: const Text('开始生图'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// 单视角格子：有图显示图，无图显示占位；生成中/失败叠加状态。
@@ -673,12 +808,13 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
       _error = null;
     });
     try {
-      final result = await ref.read(blueprintImageServiceProvider).galleryAssets(
-            style: _style,
-            keyword: _keyword.text,
-            page: page,
-            pageSize: _pageSize,
-          );
+      final result =
+          await ref.read(blueprintImageServiceProvider).galleryAssets(
+                style: _style,
+                keyword: _keyword.text,
+                page: page,
+                pageSize: _pageSize,
+              );
       if (mounted) {
         setState(() {
           _rows = result.list;
@@ -935,7 +1071,8 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     TextButton.icon(
-                      onPressed: _page > 1 ? () => _load(page: _page - 1) : null,
+                      onPressed:
+                          _page > 1 ? () => _load(page: _page - 1) : null,
                       icon: const Icon(Icons.chevron_left, size: 18),
                       label: const Text('上一页'),
                       style: TextButton.styleFrom(

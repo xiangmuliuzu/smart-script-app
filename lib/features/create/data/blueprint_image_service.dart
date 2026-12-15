@@ -357,17 +357,6 @@ class BlueprintImageService {
     return lines.where((line) => line.trim().isNotEmpty).join('\n');
   }
 
-  /// 档案里的「生图备注」与调用方传入的补充说明合成末尾的「补充要求」。
-  /// 备注写在画风与人物信息之后；两处内容重复时只留一次。
-  String _mergeNotes(Iterable<String> parts) {
-    final kept = <String>[];
-    for (final part in parts) {
-      final text = part.trim();
-      if (text.isNotEmpty && !kept.contains(text)) kept.add(text);
-    }
-    return kept.join('；');
-  }
-
   Map<String, String> _characterVars(
     BlueprintCharacter character,
     ({String key, String label, String viewCaption, String direction}) view,
@@ -387,7 +376,6 @@ class BlueprintImageService {
       'viewCaption': view.viewCaption,
       'direction': view.direction,
       'style': style,
-      'note': character.note.trim(),
       'notes': notes,
     };
   }
@@ -410,7 +398,6 @@ class BlueprintImageService {
       'viewCaption': view.viewCaption,
       'direction': view.direction,
       'style': style,
-      'note': item.note.trim(),
       'notes': notes,
     };
   }
@@ -429,7 +416,8 @@ class BlueprintImageService {
     );
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.character_front' : 'ai.image.character_ref', styleId);
-    final tail = _mergeNotes([notes, character.note]);
+    // 生图要求由生图前的输入框现场填写，档案里不再持久保存备注。
+    final tail = notes.trim();
     if (remote.isNotEmpty) {
       final rendered = _renderTemplate(remote, _characterVars(character, view, style, tail));
       if (rendered.trim().isNotEmpty) return _withTail(rendered, style, tail);
@@ -472,7 +460,7 @@ class BlueprintImageService {
     );
     final remote = _templateOf(
         viewKey == 'front' ? 'ai.image.item_front' : 'ai.image.item_ref', styleId);
-    final tail = _mergeNotes([notes, item.note]);
+    final tail = notes.trim();
     if (remote.isNotEmpty) {
       final rendered = _renderTemplate(remote, _itemVars(item, view, style, tail));
       if (rendered.trim().isNotEmpty) return _withTail(rendered, style, tail);

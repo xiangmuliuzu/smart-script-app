@@ -274,7 +274,6 @@ class BlueprintCharacter {
     this.goal = '',
     this.growth = '',
     this.secret = '',
-    this.note = '',
     this.threeViewUrls = const {},
     this.portraitUrl = '',
   });
@@ -289,9 +288,6 @@ class BlueprintCharacter {
   final String goal;
   final String growth;
   final String secret;
-
-  /// 生图备注：创作者写给 AI 生图的补充要求，落在台账人物行的第 7 格。
-  final String note;
 
   /// 三视图（正/侧/背）转存后的 /profile 相对地址，键为 front/side/back。
   final Map<String, String> threeViewUrls;
@@ -332,7 +328,6 @@ class BlueprintCharacter {
         'goal': goal,
         'growth': growth,
         'secret': secret,
-        'note': note,
       };
 
   BlueprintCharacter copyWith({
@@ -346,7 +341,6 @@ class BlueprintCharacter {
     String? goal,
     String? growth,
     String? secret,
-    String? note,
     Map<String, String>? threeViewUrls,
     String? portraitUrl,
   }) =>
@@ -361,7 +355,6 @@ class BlueprintCharacter {
         goal: goal ?? this.goal,
         growth: growth ?? this.growth,
         secret: secret ?? this.secret,
-        note: note ?? this.note,
         threeViewUrls: threeViewUrls ?? this.threeViewUrls,
         portraitUrl: portraitUrl ?? this.portraitUrl,
       );
@@ -386,7 +379,6 @@ class BlueprintCharacter {
       goal: cleanBlueprintText(json['goal']),
       growth: cleanBlueprintText(json['growth']),
       secret: cleanBlueprintText(json['secret']),
-      note: cleanBlueprintText(json['note']),
       threeViewUrls: parseThreeViewUrls(json['threeViewUrls']),
       portraitUrl: cleanBlueprintText(json['portraitUrl']),
     );
@@ -403,7 +395,6 @@ class BlueprintItem {
     this.owner = '',
     this.count = '',
     this.state = '',
-    this.note = '',
     this.threeViewUrls = const {},
     this.imageUrl = '',
   });
@@ -415,9 +406,6 @@ class BlueprintItem {
   final String owner;
   final String count;
   final String state;
-
-  /// 生图备注：创作者写给 AI 生图的补充要求，落在台账道具行的第 6 格。
-  final String note;
 
   /// 三视图（主/侧/背）转存后的 /profile 相对地址，键为 front/side/back。
   final Map<String, String> threeViewUrls;
@@ -449,7 +437,6 @@ class BlueprintItem {
     String? owner,
     String? count,
     String? state,
-    String? note,
     Map<String, String>? threeViewUrls,
     String? imageUrl,
   }) =>
@@ -461,7 +448,6 @@ class BlueprintItem {
         owner: owner ?? this.owner,
         count: count ?? this.count,
         state: state ?? this.state,
-        note: note ?? this.note,
         threeViewUrls: threeViewUrls ?? this.threeViewUrls,
         imageUrl: imageUrl ?? this.imageUrl,
       );
@@ -474,7 +460,6 @@ class BlueprintItem {
         'owner': owner,
         'count': count,
         'state': state,
-        'note': note,
       };
 
   factory BlueprintItem.fromJson(Map<String, dynamic> json, {int index = 0}) {
@@ -492,7 +477,6 @@ class BlueprintItem {
       owner: cleanBlueprintText(json['owner']),
       count: cleanBlueprintText(json['count']),
       state: cleanBlueprintText(json['state']),
-      note: cleanBlueprintText(json['note']),
       threeViewUrls: parseThreeViewUrls(json['threeViewUrls']),
       imageUrl: cleanBlueprintText(json['imageUrl']),
     );
@@ -993,9 +977,6 @@ WorkLedger blueprintToLedger(StoryBlueprint blueprint) {
       character.growth,
       character.secret,
     ].map(_oneLine).toList();
-    // 生图备注是末格：留空不补竖线，旧台账按缺列读成空串。
-    final note = _oneLine(character.note);
-    if (note.isNotEmpty) details.add(note);
     characterLines.add('${_oneLine(character.name)}'
         '${identity == '/' ? '' : '（$identity）'}：${details.join('｜')}');
   }
@@ -1024,8 +1005,6 @@ WorkLedger blueprintToLedger(StoryBlueprint blueprint) {
       _oneLine(item.state),
       _oneLine(item.desc),
     ];
-    final note = _oneLine(item.note);
-    if (note.isNotEmpty) props.add(note);
     propLines.add(props.join('｜'));
   }
 
@@ -1135,7 +1114,7 @@ const Set<String> _rosterHeaders = <String>{
 List<String> _lines(String value) =>
     value.replaceAll('\r\n', '\n').split('\n');
 
-/// 解析台账「主要人物」行：`姓名（年龄/性别）：身份｜外貌｜性格｜目标｜成长线｜秘密｜生图备注`。
+/// 解析台账「主要人物」行：`姓名（年龄/性别）：身份｜外貌｜性格｜目标｜成长线｜秘密`（生图备注已下线，旧台账多出的末格忽略）。
 List<BlueprintCharacter> parseLedgerCharacters(String value) {
   final result = <BlueprintCharacter>[];
   final seen = <String>{};
@@ -1167,13 +1146,12 @@ List<BlueprintCharacter> parseLedgerCharacters(String value) {
       goal: field(3),
       growth: field(4),
       secret: field(5),
-      note: field(6),
     ));
   }
   return result;
 }
 
-/// 解析台账「重要道具档案」行：`名称｜件数｜持有人｜当前状态｜外观｜生图备注`。
+/// 解析台账「重要道具档案」行：`名称｜件数｜持有人｜当前状态｜外观`（生图备注已下线，旧台账多出的末格忽略）。
 List<BlueprintItem> parseLedgerProps(String value) {
   final result = <BlueprintItem>[];
   final seen = <String>{};
@@ -1192,7 +1170,6 @@ List<BlueprintItem> parseLedgerProps(String value) {
       owner: cell(2),
       state: cell(3),
       desc: cell(4),
-      note: cell(5),
     ));
   }
   return result;

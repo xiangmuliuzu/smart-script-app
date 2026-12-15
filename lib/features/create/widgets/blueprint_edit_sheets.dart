@@ -317,7 +317,7 @@ Future<BlueprintWorld?> showWorldEditSheet(
   );
 }
 
-/// 人物档案编辑弹层（姓名 / 身份 / 年龄 / 性别 / 外貌气质 / 性格 / 目标 / 秘密 / 成长线 / 生图备注）。
+/// 人物档案编辑弹层（姓名 / 身份 / 年龄 / 性别 / 外貌气质 / 性格 / 目标 / 秘密 / 成长线）。
 Future<BlueprintCharacter?> showCharacterEditSheet(
   BuildContext context,
   BlueprintCharacter character, {
@@ -348,12 +348,6 @@ Future<BlueprintCharacter?> showCharacterEditSheet(
       BlueprintField(label: '人物目标', value: character.goal, multiline: true),
       BlueprintField(label: '人物秘密', value: character.secret, multiline: true),
       BlueprintField(label: '成长线', value: character.growth, multiline: true),
-      BlueprintField(
-        label: '生图备注',
-        value: character.note,
-        multiline: true,
-        hintText: '例如：左眼下泪痣，卫衣以墨绿为主（拼在画风与人物信息之后）',
-      ),
     ],
   );
   if (result == null) return null;
@@ -368,14 +362,13 @@ Future<BlueprintCharacter?> showCharacterEditSheet(
     goal: result['人物目标'] ?? '',
     secret: result['人物秘密'] ?? '',
     growth: result['成长线'] ?? '',
-    note: result['生图备注'] ?? '',
     // 编辑文本不丢已生成图片：原样保留三视图与证件照。
     threeViewUrls: character.threeViewUrls,
     portraitUrl: character.portraitUrl,
   );
 }
 
-/// 物品编辑弹层（名称 / 件数 / 持有人 / 状态 / 外观描述 / 生图备注）。
+/// 物品编辑弹层（名称 / 件数 / 持有人 / 状态 / 外观描述）。
 Future<BlueprintItem?> showItemEditSheet(
   BuildContext context,
   BlueprintItem item, {
@@ -393,12 +386,6 @@ Future<BlueprintItem?> showItemEditSheet(
       BlueprintField(label: '持有人', value: item.owner, maxLength: 40),
       BlueprintField(label: '当前状态', value: item.state, maxLength: 200),
       BlueprintField(label: '外观与描述', value: item.desc, multiline: true),
-      BlueprintField(
-        label: '生图备注',
-        value: item.note,
-        multiline: true,
-        hintText: '例如：边缘磨损见铜绿，正面刻「平安」二字（拼在画风与物品信息之后）',
-      ),
     ],
   );
   if (result == null) return null;
@@ -410,7 +397,6 @@ Future<BlueprintItem?> showItemEditSheet(
     owner: result['持有人'] ?? '',
     count: result['件数'] ?? '',
     state: result['当前状态'] ?? '',
-    note: result['生图备注'] ?? '',
     // 编辑文本不丢已生成图片：原样保留主图与三视图。
     imageUrl: item.imageUrl,
     threeViewUrls: item.threeViewUrls,

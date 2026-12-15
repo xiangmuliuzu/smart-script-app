@@ -144,7 +144,19 @@ void main() {
     expect(find.text('只重出'), findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, '侧视'));
     await tester.pumpAndSettle();
-    expect(api.countOf(_generatePath), 1, reason: '只补一张侧视图');
+    expect(api.countOf(_generatePath), 0, reason: '点生图按钮只弹提示词输入框，不扣费');
+
+    await tester.enterText(find.byType(TextField).last, '侧面要看到磨损的铜绿');
+    await tester.tap(find.widgetWithText(ChoiceChip, '整套三视图（3 张）'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '只出侧视'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '侧面要看到磨损的铜绿'), findsOneWidget,
+        reason: '切换生图类型不该清空已写的要求');
+
+    await tester.tap(find.text('开始生图'));
+    await tester.pumpAndSettle();
+    expect(api.countOf(_generatePath), 1, reason: '按了开始生图才补一张侧视图');
     expect(api.countOf(_blueprintMediaPath), 1, reason: '出图后立刻写回资料会话');
   });
 }

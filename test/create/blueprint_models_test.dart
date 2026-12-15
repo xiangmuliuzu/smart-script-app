@@ -46,7 +46,8 @@ class _StreamApi extends ApiClient {
 Stream<Uint8List> _sse(String text, {int chunkSize = 1 << 16}) async* {
   final bytes = utf8.encode(text);
   for (var index = 0; index < bytes.length; index += chunkSize) {
-    final end = index + chunkSize > bytes.length ? bytes.length : index + chunkSize;
+    final end =
+        index + chunkSize > bytes.length ? bytes.length : index + chunkSize;
     yield Uint8List.fromList(bytes.sublist(index, end));
   }
 }
@@ -133,7 +134,12 @@ void main() {
         'event:stage\ndata:{"stage":"characters"}\n\n'
         'event:stage\ndata:{"stage":"items"}\n\n'
         'event:stage\ndata:{"stage":"outline"}\n\n'
-        'event:message\ndata:${jsonEncode({'done': true, 'sessionId': 88, 'quotaUsed': 3, 'blueprint': _blueprintJson})}\n\n',
+        'event:message\ndata:${jsonEncode({
+              'done': true,
+              'sessionId': 88,
+              'quotaUsed': 3,
+              'blueprint': _blueprintJson
+            })}\n\n',
       ));
       final session = await _repo(api).generate(
         title: '深夜频率',
@@ -181,7 +187,11 @@ void main() {
     test('重新整理按 section 下发并返回最新资料', () async {
       final api = _StreamApi(_sse(
         'event:stage\ndata:{"stage":"characters"}\n\n'
-        'event:message\ndata:${jsonEncode({'done': true, 'sessionId': 88, 'blueprint': _blueprintJson})}\n\n',
+        'event:message\ndata:${jsonEncode({
+              'done': true,
+              'sessionId': 88,
+              'blueprint': _blueprintJson
+            })}\n\n',
       ));
       final session = await _repo(api).regenerate(
         sessionId: 88,
@@ -250,7 +260,8 @@ void main() {
     });
 
     test('作品资料 → 台账十类，字段口径与后端一致', () {
-      final blueprint = StoryBlueprint.fromJson(Map<String, dynamic>.from(_blueprintJson));
+      final blueprint =
+          StoryBlueprint.fromJson(Map<String, dynamic>.from(_blueprintJson));
       final ledger = blueprintToLedger(blueprint);
       expect(ledger.storySummary, contains('凌晨三点'));
       expect(ledger.characters, contains('沈默（34/男）：深夜电台主播｜'));
@@ -294,38 +305,38 @@ void main() {
       expect(blueprint.isConfirmed, isTrue);
     });
 
-    test('生图备注走台账末格：解析读得到，写回不补空列', () {
+    test('生图备注已下线：旧台账末格忽略，写回不超过六格', () {
       const ledger = WorkLedger(
         characters: '沈默（34/男）：主播｜清瘦｜克制｜找到来源｜说出真相｜火灾在场｜左眼下泪痣，卫衣墨绿',
         props: '开盘母带｜1｜沈默｜被带走｜十年前的节目母带｜盒盖有一道裂纹',
       );
       final blueprint = ledgerToBlueprint(ledger);
-      expect(blueprint.characters.single.note, '左眼下泪痣，卫衣墨绿');
-      expect(blueprint.items.single.note, '盒盖有一道裂纹');
       expect(blueprint.characters.single.secret, '火灾在场');
+      expect(blueprint.items.single.desc, '十年前的节目母带');
 
       final written = blueprintToLedger(blueprint);
-      expect(written.characters,
-          '沈默（34/男）：主播｜清瘦｜克制｜找到来源｜说出真相｜火灾在场｜左眼下泪痣，卫衣墨绿');
-      expect(written.props, '开盘母带｜1｜沈默｜被带走｜十年前的节目母带｜盒盖有一道裂纹');
+      expect(written.characters, '沈默（34/男）：主播｜清瘦｜克制｜找到来源｜说出真相｜火灾在场');
+      expect(written.props, '开盘母带｜1｜沈默｜被带走｜十年前的节目母带');
 
-      // 旧台账没有备注列：读回空串，写回也不因备注再多出一格竖线
+      // 旧台账只有部分列：缺列读成空串，写回仍固定六格，不会多出空竖线
       const legacy = WorkLedger(characters: '沈默（34/男）：主播｜清瘦');
-      final legacyBlueprint = ledgerToBlueprint(legacy);
-      expect(legacyBlueprint.characters.single.note, '');
-      expect(blueprintToLedger(legacyBlueprint).characters.split('｜').length, 6);
+      expect(
+          blueprintToLedger(ledgerToBlueprint(legacy))
+              .characters
+              .split('｜')
+              .length,
+          6);
     });
 
     test('台账内容里的竖线不会撑出多余列', () {
       const blueprint = StoryBlueprint(
         characters: [
-          BlueprintCharacter(name: '沈默', role: '主播｜兼职', note: '卫衣｜墨绿'),
+          BlueprintCharacter(name: '沈默', role: '主播｜兼职'),
         ],
       );
       final line = blueprintToLedger(blueprint).characters;
-      expect(line.split('｜').length, 7);
-      expect(ledgerToBlueprint(WorkLedger(characters: line)).characters.single.note,
-          '卫衣 墨绿');
+      expect(line, '沈默：主播 兼职｜｜｜｜｜');
+      expect(line.split('｜').length, 6);
     });
   });
 
