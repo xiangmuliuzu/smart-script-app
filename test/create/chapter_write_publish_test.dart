@@ -89,6 +89,7 @@ class _DraftRepository extends AiRepository {
   Future<AiWriteResult> storyboardStream({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     int? workId,
@@ -292,6 +293,8 @@ void main() {
     expect(find.text('内容概要'), findsOneWidget);
     expect(find.text('上一章'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('✦ 生成正文草稿'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✦ 生成正文草稿'));
     await tester.pumpAndSettle();
     expect(find.text('AI 草稿 · 第 1 章'), findsOneWidget);
@@ -300,6 +303,8 @@ void main() {
     expect(repo.prompts.single, contains('请写《联调作品》第 1 章'));
     expect(api.requests.where((r) => r.method == 'PUT'), isEmpty);
 
+    await tester.ensureVisible(find.text('插入到正文'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('插入到正文'));
     await tester.pumpAndSettle();
     expect(find.textContaining('凌晨三点，沈默照常开播。'), findsWidgets);
@@ -319,9 +324,13 @@ void main() {
     await tester.tap(find.text('分镜'));
     await tester.pumpAndSettle();
     expect(find.text('还没有分镜'), findsOneWidget);
+    await tester.ensureVisible(find.text('✦ AI 按正文拆镜'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✦ AI 按正文拆镜'));
     await tester.pumpAndSettle();
     expect(find.text('AI 创作 · 章节分镜'), findsOneWidget);
+    await tester.ensureVisible(find.text('✦ 生成章节分镜'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✦ 生成章节分镜'));
     await tester.pumpAndSettle();
     expect(find.text('确认重新生成分镜？'), findsNothing);
@@ -346,6 +355,8 @@ void main() {
 
     await tester.tap(find.text('AI 创作'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('✦ 生成正文草稿'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✦ 生成正文草稿'));
     // 同帧内先渲染一次：流式增量此时已回调（假仓库同步 onDelta）。
     await tester.pump();
@@ -364,6 +375,8 @@ void main() {
 
     await tester.tap(find.text('AI 创作'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('✦ 生成正文草稿'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('✦ 生成正文草稿'));
     await tester.pumpAndSettle();
 
@@ -371,6 +384,8 @@ void main() {
     expect(find.text('凌晨三点，'), findsOneWidget);
     expect(find.textContaining('已保留收到的内容'), findsOneWidget);
     // 仍可把已收到的文本插入正文。
+    await tester.ensureVisible(find.text('插入到正文'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('插入到正文'));
     await tester.pumpAndSettle();
     final editor = tester.widget<TextField>(find.byType(TextField).last);

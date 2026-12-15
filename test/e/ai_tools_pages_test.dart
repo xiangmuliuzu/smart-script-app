@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/scripted_api.dart';
 import 'package:script_app/core/network/api_client.dart';
 import 'package:script_app/core/network/api_exception.dart';
-import 'package:script_app/features/ai/ai_outline_page.dart';
 import 'package:script_app/features/ai/ai_polish_page.dart';
 import 'package:script_app/features/ai/ai_storyboard_page.dart';
 import 'package:script_app/features/ai/data/ai_models.dart';
@@ -94,6 +93,7 @@ class _FakeAiRepository extends AiRepository {
   Future<AiWriteResult> polish({
     required String content,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
   }) async {
@@ -107,6 +107,7 @@ class _FakeAiRepository extends AiRepository {
   Future<AiWriteResult> polishStream({
     required String content,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     required void Function(String delta) onDelta,
@@ -175,6 +176,7 @@ class _FakeAiRepository extends AiRepository {
   Future<AiWriteResult> storyboard({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
   }) async {
@@ -186,6 +188,7 @@ class _FakeAiRepository extends AiRepository {
   Future<AiWriteResult> storyboardStream({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     int? workId,
@@ -261,25 +264,8 @@ void main() {
       );
 
   // ================================================================
-  group('E 阶段2-A AI 剧本续写页', () {
-    testWidgets('未选作品时提示，不发起生成', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      final fake = _FakeAiRepository();
-      await tester.pumpWidget(wrap(const AiOutlinePage(), fake));
-      await tester.pumpAndSettle();
-
-      // 续写必须先选作品：页面只做续写，起稿走 AI 创作页。
-      await tester.tap(find.text('续写后续分集'));
-      await tester.pump();
-      expect(find.text('请先选择要续写的作品'), findsOneWidget);
-      expect(fake.calls, isEmpty);
-    });
-  });
-
-  // ================================================================
-  // AI 写作页（独立「AI 续写」入口）已移除：续写职责并入「AI 剧本续写」。
+  // AI 剧本续写页（AiOutlinePage）已随「移除 AI 续写入口」下线，续写并入 AI 创作页。
+  // AI 写作页（独立「AI 续写」入口）同样已移除。
 
   // ================================================================
   group('E 阶段2-C AI 润色页', () {
@@ -425,23 +411,6 @@ void main() {
   });
 
   group('E 阶段2-H 导演(skill)按用途过滤', () {
-    testWidgets('剧本页只列 write 类 skill，不出现分镜类', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      final fake = _FakeAiRepository();
-      await tester.pumpWidget(wrap(const AiOutlinePage(), fake));
-      await tester.pumpAndSettle();
-
-      expect(find.text('导演(skill)'), findsOneWidget);
-      // 导演选择改为底部选项面板：点开后再断言候选项。
-      await tester.tap(find.text('请选择导演').first);
-      await tester.pumpAndSettle();
-      expect(find.text('悬疑烧脑导演'), findsOneWidget);
-      expect(find.text('甜宠爆款导演'), findsOneWidget);
-      expect(find.text('分镜导演（镜头语言）'), findsNothing);
-    });
-
     testWidgets('分镜页只列 storyboard 类 skill', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;

@@ -44,6 +44,7 @@ class _StoryboardRepository extends AiRepository {
   Future<AiWriteResult> storyboardStream({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     int? workId,

@@ -2,13 +2,11 @@
 //
 // 覆盖：
 //   - AiSkillSelector 渲染 skill 列表、选中回调；
-//   - AiOutlinePage 标题改为「AI 剧本」、生成按钮「生成剧本大纲」、含导演选择；
 //   - AiStoryboardPage 输入剧本 → 流式生成分镜 → 展示结果（可复制）。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:script_app/features/ai/ai_outline_page.dart';
 import 'package:script_app/features/ai/ai_storyboard_page.dart';
 import 'package:script_app/features/ai/data/ai_models.dart';
 import 'package:script_app/features/ai/widgets/ai_option_field.dart';
@@ -48,6 +46,7 @@ class _FakeAiRepository implements AiRepository {
   Future<AiWriteResult> storyboardStream({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     int? workId,
@@ -112,29 +111,6 @@ void main() {
       await tester.tap(find.text('甜宠爆款导演'));
       await tester.pumpAndSettle();
       expect(picked, 2);
-    });
-  });
-
-  group('AiOutlinePage AI 剧本（改名）', () {
-    testWidgets('标题/按钮文案为剧本，含导演选择，生成携带 skillId', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      final fake = _FakeAiRepository();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [aiRepositoryProvider.overrideWithValue(fake)],
-          child: const MaterialApp(home: AiOutlinePage()),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('AI 剧本续写'), findsWidgets);
-      expect(find.text('续写后续分集'), findsOneWidget);
-      expect(find.text('导演(skill)'), findsOneWidget);
-      expect(find.text('AI 大纲'), findsNothing);
-      expect(find.text('生成大纲'), findsNothing);
     });
   });
 

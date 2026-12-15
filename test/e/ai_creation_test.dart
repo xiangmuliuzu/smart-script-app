@@ -18,7 +18,7 @@ void main() {
 
   // ================================================================
   group('E 阶段1-A AI 创作中心页', () {
-    testWidgets('标题 + 资产卡 + 5 功能入口 + 无审核进度', (tester) async {
+    testWidgets('标题 + 资产卡 + 3 功能入口 + 无审核进度', (tester) async {
       // 放大测试视口：ListView 懒加载，视口外的功能入口不会构建
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
@@ -38,13 +38,14 @@ void main() {
       expect(find.text('AI 创作'), findsOneWidget);
       expect(find.text('100'), findsOneWidget);
       for (final label in const [
-        'AI 剧本续写',
         'AI 分镜',
         'AI 润色',
         'AI 记录',
       ]) {
         expect(find.text(label), findsOneWidget, reason: '缺少功能入口：$label');
       }
+      // 「AI 剧本续写」入口随页面下线，创作中心只剩分镜/润色/记录
+      expect(find.text('AI 剧本续写'), findsNothing);
       // 【去次数化】AI 机会入口与资产卡已下线
       expect(find.text('AI 机会'), findsNothing,
           reason: 'AI 机会已下线，不应再显示入口');
