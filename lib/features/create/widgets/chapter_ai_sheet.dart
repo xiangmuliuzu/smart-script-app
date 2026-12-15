@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../ai/ai_quota_dialog.dart';
+import '../../ai/data/ai_models.dart';
+import '../../ai/data/ai_providers.dart';
+import '../../ai/widgets/ai_skill_selector.dart';
 
 /// 章节页「AI 创作」弹层。
 ///
@@ -28,6 +32,9 @@ Future<AiDraftApply?> showChapterAiSheet(
     required bool refsWork,
     required bool refsSummary,
     required bool refsPrev,
+    int? skillId,
+    String? style,
+    String? stylePrompt,
     required void Function(String delta) onDelta,
   }) generate,
 }) {
@@ -62,7 +69,7 @@ class AiDraftApply {
   final String content;
 }
 
-class _ChapterAiSheet extends StatefulWidget {
+class _ChapterAiSheet extends ConsumerStatefulWidget {
   const _ChapterAiSheet({
     required this.mode,
     required this.workTitle,
@@ -88,16 +95,24 @@ class _ChapterAiSheet extends StatefulWidget {
     required bool refsWork,
     required bool refsSummary,
     required bool refsPrev,
+    int? skillId,
+    String? style,
+    String? stylePrompt,
     required void Function(String delta) onDelta,
   }) generate;
 
   @override
-  State<_ChapterAiSheet> createState() => _ChapterAiSheetState();
+  ConsumerState<_ChapterAiSheet> createState() => _ChapterAiSheetState();
 }
 
-class _ChapterAiSheetState extends State<_ChapterAiSheet> {
+class _ChapterAiSheetState extends ConsumerState<_ChapterAiSheet> {
   final _instructionCtrl = TextEditingController();
+  final _stylePromptCtrl = TextEditingController();
   final _previewScroll = ScrollController();
+
+  int? _skillId;
+  List<StoryboardStyleTemplate> _templates = const [];
+  String? _selectedStyleKey;
 
   bool _refsWork = true;
   bool _refsSummary = true;
@@ -114,8 +129,50 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
       : const ['整体节奏克制', '突出声音线索', '增加一个空镜'];
 
   @override
+  void initState() {
+    super.initState();
+    _stylePromptCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _loadStyleTemplates();
+  }
+
+  Future<void> _loadStyleTemplates() async {
+    if (_isText) return;
+    try {
+      final templates =
+          await ref.read(aiRepositoryProvider).listStoryboardStyles();
+      if (!mounted || templates.isEmpty) return;
+      setState(() => _templates = templates);
+    } catch (_) {
+      // 拉不到模板时保持无样式生成，不阻塞使用。
+    }
+  }
+
+  StoryboardStyleTemplate? get _selectedTemplate {
+    for (final item in _templates) {
+      if (item.key == _selectedStyleKey) return item;
+    }
+    return null;
+  }
+
+  void _selectStyle(String key) {
+    setState(() {
+      if (_selectedStyleKey == key) {
+        _selectedStyleKey = null;
+        _stylePromptCtrl.clear();
+      } else {
+        _selectedStyleKey = key;
+        final found = _templates.where((t) => t.key == key).firstOrNull;
+        _stylePromptCtrl.text = found?.content ?? '';
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _instructionCtrl.dispose();
+    _stylePromptCtrl.dispose();
     _previewScroll.dispose();
     super.dispose();
   }
@@ -172,6 +229,9 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
         refsWork: _refsWork,
         refsSummary: _refsSummary,
         refsPrev: _refsPrev,
+        skillId: _skillId,
+        style: _selectedTemplate?.name,
+        stylePrompt: _selectedTemplate == null ? null : _stylePromptCtrl.text,
         onDelta: onDelta,
       );
       if (!mounted) return;
@@ -429,6 +489,65 @@ class _ChapterAiSheetState extends State<_ChapterAiSheet> {
               ),
           ],
         ),
+        const SizedBox(height: 14),
+        AiSkillSelector(
+          selectedSkillId: _skillId,
+          skillTypeFilter: _isText ? 'write' : 'storyboard',
+          enabled: widget.canEdit,
+          onChanged: (value) => setState(() => _skillId = value),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _isText
+              ? '选中导演后，可点「查看/编辑内容」查看或修改其写作提示词（只影响你自己的副本）。'
+              : '选中导演后，可点「查看/编辑内容」查看或修改其分镜提示词（只影响你自己的副本）。',
+          style: const TextStyle(fontSize: 11, height: 1.6, color: AppColors.text3),
+        ),
+        if (!_isText && _templates.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('分镜风格模板',
+              style: TextStyle(fontSize: 12, color: AppColors.text3)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final item in _templates)
+                _RefChip(
+                  label: item.name,
+                  selected: _selectedStyleKey == item.key,
+                  onTap: () => _selectStyle(item.key),
+                ),
+            ],
+          ),
+          if (_selectedTemplate != null) ...[
+            const SizedBox(height: 12),
+            const Text('风格提示词（可修改，只影响本次生成）',
+                style: TextStyle(fontSize: 12, color: AppColors.text3)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _stylePromptCtrl,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                hintText: '模板提示词原文，可直接修改',
+              ),
+            ),
+            if (_stylePromptCtrl.text != _selectedTemplate!.content)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => setState(
+                      () => _stylePromptCtrl.text = _selectedTemplate!.content),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: const Text('恢复模板原文'),
+                ),
+              ),
+          ],
+        ],
         const SizedBox(height: 16),
         FilledButton(
           onPressed: widget.canEdit ? _generate : null,

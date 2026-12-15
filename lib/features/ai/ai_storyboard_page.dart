@@ -35,9 +35,13 @@ class AiStoryboardPage extends ConsumerStatefulWidget {
 
 class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
   final _script = TextEditingController();
+  final _stylePrompt = TextEditingController();
 
-  /// 预设分镜风格选项。
-  static const _styles = ['电影感', '短剧竖屏', '动漫风'];
+  /// 内置回落风格名（管理端模板列表拉取失败/为空时使用，按名称传后端）。
+  static const _fallbackStyles = ['电影感', '短剧竖屏', '动漫风'];
+
+  /// 管理端分镜风格模板（GET storyboard-styles）；为空时回落内置风格名。
+  List<StoryboardStyleTemplate> _styleTemplates = const [];
   String? _selectedStyle;
   int? _skillId;
   String? _model;
@@ -57,6 +61,48 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
   void initState() {
     super.initState();
     _selectedWorkId = widget.workId;
+    _loadStyleTemplates();
+    _stylePrompt.addListener(_onStylePromptChanged);
+  }
+
+  void _onStylePromptChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadStyleTemplates() async {
+    try {
+      final rows =
+          await ref.read(aiRepositoryProvider).listStoryboardStyles();
+      if (!mounted || rows.isEmpty) return;
+      setState(() => _styleTemplates = rows);
+    } catch (_) {
+      // 拉取失败回落内置风格名，不打断生成。
+    }
+  }
+
+  StoryboardStyleTemplate? get _selectedTemplate {
+    final name = _selectedStyle;
+    if (name == null) return null;
+    for (final item in _styleTemplates) {
+      if (item.name == name) return item;
+    }
+    return null;
+  }
+
+  void _selectStyle(String label) {
+    setState(() {
+      if (_selectedStyle == label) {
+        _selectedStyle = null;
+        _stylePrompt.clear();
+      } else {
+        _selectedStyle = label;
+        StoryboardStyleTemplate? template;
+        for (final item in _styleTemplates) {
+          if (item.name == label) template = item;
+        }
+        _stylePrompt.text = template?.content ?? '';
+      }
+    });
   }
 
   Future<void> _selectChapter(AuthorChapterItem? chapter) async {
@@ -83,6 +129,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
   @override
   void dispose() {
     _script.dispose();
+    _stylePrompt.dispose();
     super.dispose();
   }
 
@@ -124,6 +171,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
       final result = await ref.read(aiRepositoryProvider).storyboardStream(
             script: _script.text.trim(),
             style: _selectedStyle,
+            stylePrompt: _selectedTemplate == null ? null : _stylePrompt.text,
             skillId: _skillId,
             model: _model,
             workId: targetWorkId,
@@ -240,8 +288,17 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
                   children: [
                     _InputCard(
                       script: _script,
-                      styles: _styles,
+                      styles: _styleTemplates.isEmpty
+                          ? _fallbackStyles
+                          : [for (final t in _styleTemplates) t.name],
                       selectedStyle: _selectedStyle,
+                      stylePrompt: _stylePrompt,
+                      showStylePrompt: _selectedTemplate != null,
+                      stylePromptEdited: _selectedTemplate != null &&
+                          _stylePrompt.text != _selectedTemplate!.content,
+                      onRestoreStylePrompt: () => setState(
+                          () => _stylePrompt.text =
+                              _selectedTemplate?.content ?? ''),
                       loading: _loading || _chapterLoading,
                       lockWork: boundWorkId != null,
                       selectedSkillId: _skillId,
@@ -270,8 +327,7 @@ class _AiStoryboardPageState extends ConsumerState<AiStoryboardPage> {
                         }
                         _selectChapter(chapter);
                       },
-                      onSelectStyle: (style) => setState(() => _selectedStyle =
-                          (_selectedStyle == style ? null : style)),
+                      onSelectStyle: _selectStyle,
                       onGenerate: _generate,
                     ),
                     const SizedBox(height: 12),
@@ -347,6 +403,10 @@ class _InputCard extends StatelessWidget {
     required this.script,
     required this.styles,
     required this.selectedStyle,
+    this.stylePrompt,
+    this.showStylePrompt = false,
+    this.stylePromptEdited = false,
+    this.onRestoreStylePrompt,
     required this.loading,
     required this.lockWork,
     required this.selectedSkillId,
@@ -366,6 +426,12 @@ class _InputCard extends StatelessWidget {
   final TextEditingController script;
   final List<String> styles;
   final String? selectedStyle;
+
+  /// 选中风格模板的提示词原文（可修改，只影响本次生成）；为空时不展示。
+  final TextEditingController? stylePrompt;
+  final bool showStylePrompt;
+  final bool stylePromptEdited;
+  final VoidCallback? onRestoreStylePrompt;
   final bool loading;
   final bool lockWork;
   final int? selectedSkillId;
@@ -469,6 +535,30 @@ class _InputCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (showStylePrompt && stylePrompt != null) ...[
+            const SizedBox(height: 12),
+            const _Label(text: '风格提示词（可修改，只影响本次生成）'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: stylePrompt,
+              maxLines: 5,
+              readOnly: loading,
+              decoration: _inputDecoration('模板提示词原文，可直接修改'),
+            ),
+            if (stylePromptEdited)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: loading ? null : onRestoreStylePrompt,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: const Text('恢复模板原文'),
+                ),
+              ),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

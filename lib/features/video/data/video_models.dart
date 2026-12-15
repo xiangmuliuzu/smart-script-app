@@ -259,6 +259,9 @@ class VideoCollectionVideo {
     this.generationStatus = '',
     this.generationError = '',
     this.chapterTitle = '',
+    this.storyboardId = 0,
+    this.shotNo = 0,
+    this.shotText = '',
     this.createTime = '',
     this.updateTime = '',
   });
@@ -274,6 +277,9 @@ class VideoCollectionVideo {
   final String generationStatus;
   final String generationError;
   final String chapterTitle;
+  final int storyboardId;
+  final int shotNo;
+  final String shotText;
   final String createTime;
   final String updateTime;
 
@@ -290,6 +296,9 @@ class VideoCollectionVideo {
         generationStatus: _text(json['generationStatus']),
         generationError: _text(json['generationError']),
         chapterTitle: _text(json['chapterTitle']),
+        storyboardId: _int(json['sourceStoryboardId']),
+        shotNo: _int(json['shotNo']),
+        shotText: _text(json['shotText']),
         createTime: _text(json['createTime']),
         updateTime: _text(json['updateTime']),
       );

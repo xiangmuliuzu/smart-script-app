@@ -168,6 +168,9 @@ class _WorkChapterTabState extends ConsumerState<WorkChapterTab> {
                 editable: widget.editable,
                 onTap: () => _openEditor(context, chapter),
                 onDelete: () => _confirmDelete(context, ref, chapter),
+                onRename: widget.editable
+                    ? () => _renameChapter(context, chapter)
+                    : null,
               );
             },
           ),
@@ -182,6 +185,74 @@ class _WorkChapterTabState extends ConsumerState<WorkChapterTab> {
       workId: widget.workId,
       chapterId: chapter?.chapterId,
     ));
+  }
+
+  /// 修改章节名称：只提交标题字段（正文不动），成功后刷新工作台。
+  Future<void> _renameChapter(
+    BuildContext context,
+    AuthorChapterItem chapter,
+  ) async {
+    final controller = TextEditingController(text: chapter.chapterTitle);
+    String? errorText;
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('修改章节名称 · 第 ${chapter.chapterNo} 章'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 100,
+            decoration: InputDecoration(
+              hintText: '章节名称（100 字以内）',
+              errorText: errorText,
+              counterText: '',
+            ),
+            onSubmitted: (_) {
+              final value = controller.text.trim();
+              if (value.isEmpty) {
+                setDialogState(() => errorText = '名称不能为空');
+                return;
+              }
+              Navigator.pop(ctx, value);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.isEmpty) {
+                  setDialogState(() => errorText = '名称不能为空');
+                  return;
+                }
+                Navigator.pop(ctx, value);
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (saved == null || saved == chapter.chapterTitle || !mounted) return;
+    try {
+      await ref.read(authorWorkRepositoryProvider).updateChapter(
+            chapter.chapterId,
+            workId: widget.workId,
+            chapterTitle: saved,
+          );
+      ref.invalidate(authorWorkDetailProvider(widget.workId));
+      ref.invalidate(authorWorkCatalogProvider(widget.workId));
+      _toast('章节名称已修改');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('章节名称修改失败，请稍后重试');
+    }
   }
 
   /// 滑动删除确认 → 调接口 → 刷新工作台。
@@ -245,6 +316,7 @@ class _ChapterTile extends StatelessWidget {
     required this.editable,
     required this.onTap,
     required this.onDelete,
+    this.onRename,
   });
 
   final AuthorChapterItem chapter;
@@ -254,6 +326,9 @@ class _ChapterTile extends StatelessWidget {
 
   /// 返回 true=删除成功（Dismissible 会移除），false=取消或失败（回弹）。
   final Future<bool> Function() onDelete;
+
+  /// 修改章节名称入口（不可编辑时为 null，不显示按钮）。
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +392,16 @@ class _ChapterTile extends StatelessWidget {
                     color: AppColors.primary,
                   ),
                 ),
-              const SizedBox(width: 4),
+              if (onRename != null)
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined,
+                      size: 18, color: AppColors.text3),
+                  tooltip: '修改章节名称',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: onRename,
+                ),
               const Icon(Icons.chevron_right, color: AppColors.text3),
             ],
           ),

@@ -8,6 +8,7 @@ import '../../../shared/widgets/common_views.dart';
 import '../../bookstore/data/content_providers.dart';
 import '../../create/data/author_work_models.dart';
 import '../../create/data/author_work_providers.dart';
+import '../../create/data/chapter_ai_prompt.dart';
 import '../../create/data/work_character_models.dart';
 import '../data/video_models.dart';
 import '../data/video_providers.dart';
@@ -15,10 +16,11 @@ import '../data/video_style_templates.dart';
 
 /// AI 生成视频：选作品 → 选分镜 → 选模型 / 写提示词 → 提交生成。
 class VideoGeneratePage extends ConsumerStatefulWidget {
-  const VideoGeneratePage({super.key, this.workId, this.storyboardId});
+  const VideoGeneratePage({super.key, this.workId, this.storyboardId, this.shotNo});
 
   final int? workId;
   final int? storyboardId;
+  final int? shotNo;
 
   @override
   ConsumerState<VideoGeneratePage> createState() => _VideoGeneratePageState();
@@ -30,8 +32,12 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
 
   int? _workId;
   int? _storyboardId;
+
+  /// 已勾选的镜头号（可多选；为空 = 整段分镜生成一条视频）。
+  Set<int> _selectedShots = {};
   String _modelKey = '';
   bool _submitting = false;
+  String _submitProgress = '';
 
   /// storyboard = 用现有分镜创作；prompt = 只写提示词自由创作。
   String _mode = 'storyboard';
@@ -46,6 +52,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     super.initState();
     _workId = (widget.workId ?? 0) > 0 ? widget.workId : null;
     _storyboardId = (widget.storyboardId ?? 0) > 0 ? widget.storyboardId : null;
+    _selectedShots = (widget.shotNo ?? 0) > 0 ? {widget.shotNo!} : {};
     _promptController.addListener(_onPromptChanged);
   }
 
@@ -131,11 +138,12 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
               },
             ),
             const SizedBox(height: 18),
-            const _SectionTitle(index: 2, title: '出镜人物'),
-            _buildCharacters(),
-            const SizedBox(height: 18),
-            const _SectionTitle(index: 3, title: '选择分镜'),
+            const _SectionTitle(index: 2, title: '选择分镜'),
             _buildStoryboards(),
+            _buildShotPicker(),
+            const SizedBox(height: 18),
+            const _SectionTitle(index: 3, title: '出镜人物'),
+            _buildCharacters(),
             const SizedBox(height: 18),
             const _SectionTitle(index: 4, title: '生成模型'),
             _buildModels(modelsAsync),
@@ -454,9 +462,91 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
                 data: item,
                 selected:
                     _storyboardId == (item['storyboardId'] as num).toInt(),
-                onTap: () => setState(
-                  () => _storyboardId = (item['storyboardId'] as num).toInt(),
+                onTap: () => setState(() {
+                  _storyboardId = (item['storyboardId'] as num).toInt();
+                  _selectedShots = {};
+                }),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 生成镜头多选：勾选多个镜头时每镜生成一条视频；不勾选 = 整段分镜一条。
+  /// 镜头内容经 storyboardReadProvider（含正文）按分镜拉取后按镜号切分。
+  Widget _buildShotPicker() {
+    final workId = _workId;
+    final storyboardId = _storyboardId;
+    if (workId == null || storyboardId == null) {
+      return const SizedBox.shrink();
+    }
+    final async = ref.watch(
+      storyboardReadProvider((workId: workId, storyboardId: storyboardId)),
+    );
+    return async.when(
+      skipLoadingOnRefresh: true,
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 10),
+        child: LoadingView(message: '加载镜头…'),
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (items) {
+        Map<String, dynamic>? board;
+        for (final item in items) {
+          if ((item['storyboardId'] as num?)?.toInt() == storyboardId) {
+            board = item;
+            break;
+          }
+        }
+        final shots = parseStoryboardShotBodies('${board?['content'] ?? ''}');
+        if (shots.isEmpty) return const SizedBox.shrink();
+        final allSelected = _selectedShots.length == shots.length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _selectedShots.isEmpty
+                        ? '生成镜头（不选 = 整段分镜一条视频）'
+                        : '已选 ${_selectedShots.length} 个镜头 · 每镜生成一条视频',
+                    style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                  ),
                 ),
+                TextButton(
+                  onPressed: _submitting
+                      ? null
+                      : () => setState(() {
+                            _selectedShots = allSelected
+                                ? {}
+                                : {for (var i = 1; i <= shots.length; i++) i};
+                          }),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: Text(allSelected ? '清空选择' : '全选所有镜头'),
+                ),
+              ],
+            ),
+            for (var i = 0; i < shots.length; i++)
+              _ShotPickRow(
+                no: i + 1,
+                text: shots[i],
+                checked: _selectedShots.contains(i + 1),
+                onChanged: _submitting
+                    ? null
+                    : (value) => setState(() {
+                          if (value == true) {
+                            _selectedShots.add(i + 1);
+                          } else {
+                            _selectedShots.remove(i + 1);
+                          }
+                        }),
               ),
           ],
         );
@@ -496,15 +586,26 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
               ),
             ),
             child: _submitting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (_submitProgress.isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        Text(_submitProgress),
+                      ],
+                    ],
                   )
-                : const Text('开始生成'),
+                : Text(_mode == 'storyboard' && _selectedShots.length > 1
+                    ? '开始生成（${_selectedShots.length} 条）'
+                    : '开始生成'),
           ),
         ),
       ),
@@ -598,6 +699,7 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     setState(() {
       if (_workId != picked.workId) {
         _storyboardId = null;
+        _selectedShots = {};
         _characterIds = null;
         _titleController.clear();
       }
@@ -616,7 +718,10 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
       showAppToast(context, '只能为自己的作品生成视频');
       return;
     }
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _submitProgress = '';
+    });
     try {
       final models = ref.read(videoModelsProvider).valueOrNull;
       final model =
@@ -627,27 +732,71 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
           : (_characterIds ??
                   characters.map((character) => character.characterId).toSet())
               .toList();
-      final videoId =
-          await ref.read(videoRepositoryProvider).createFromStoryboard(
-                storyboardId: storyboardId,
-                model: model,
-                prompt: _promptController.text,
-                title: _titleController.text,
-                characterIds: characterIds,
-              );
+      // 勾选多个镜头时逐镜生成（每镜一条）；空标题由后端按章节+镜头号兜底命名。
+      final targets = _selectedShots.isEmpty
+          ? <int?>[null]
+          : (_selectedShots.toList()..sort());
+      final baseTitle = _titleController.text.trim();
+      var created = 0;
+      int? firstVideoId;
+      final failedShots = <int>[];
+      String? lastError;
+      for (var i = 0; i < targets.length; i++) {
+        final no = targets[i];
+        if (targets.length > 1 && mounted) {
+          setState(() => _submitProgress = '生成中（$i/${targets.length}）…');
+        }
+        try {
+          final videoId =
+              await ref.read(videoRepositoryProvider).createFromStoryboard(
+                    storyboardId: storyboardId,
+                    shotNo: no,
+                    model: model,
+                    prompt: _promptController.text,
+                    title: targets.length > 1 && no != null && baseTitle.isNotEmpty
+                        ? '$baseTitle·镜头$no'
+                        : baseTitle,
+                    characterIds: characterIds,
+                  );
+          created += 1;
+          firstVideoId ??= videoId;
+        } on ApiException catch (e) {
+          if (no != null) failedShots.add(no);
+          lastError = e.message;
+        } catch (_) {
+          if (no != null) failedShots.add(no);
+          lastError = '创建生成任务失败，请稍后重试';
+        }
+      }
       if (!mounted) return;
       ref.invalidate(videoStatsProvider);
       ref.invalidate(videoListProvider);
       ref.invalidate(videoCollectionsProvider);
       ref.invalidate(videoCollectionDetailProvider(workId));
-      showAppToast(context, '已创建生成任务');
-      Navigator.of(context).pop(videoId);
-    } on ApiException catch (e) {
-      if (mounted) showAppToast(context, e.message);
-    } catch (_) {
-      if (mounted) showAppToast(context, '创建生成任务失败，请稍后重试');
+      if (created == 0) {
+        showAppToast(context, lastError ?? '创建生成任务失败，请稍后重试');
+      } else if (failedShots.isNotEmpty) {
+        // 部分成功：停留本页只保留失败镜头勾选，直接重试不会重复生成已成功的镜头。
+        setState(() => _selectedShots = failedShots.toSet());
+        showAppToast(
+          context,
+          '已生成 $created 条，${failedShots.length} 个镜头失败'
+          '${lastError != null ? '（$lastError）' : ''}，可直接重新提交',
+        );
+      } else {
+        showAppToast(
+          context,
+          targets.length > 1 ? '已创建 $created 个生成任务' : '已创建生成任务',
+        );
+        Navigator.of(context).pop(firstVideoId);
+      }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _submitProgress = '';
+        });
+      }
     }
   }
 
@@ -680,6 +829,52 @@ class _VideoGeneratePageState extends ConsumerState<VideoGeneratePage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+}
+
+/// 生成镜头勾选行：镜头号 + 一行镜头内容预览。
+class _ShotPickRow extends StatelessWidget {
+  const _ShotPickRow({
+    required this.no,
+    required this.text,
+    required this.checked,
+    required this.onChanged,
+  });
+
+  final int no;
+  final String text;
+  final bool checked;
+  final ValueChanged<bool?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        border: Border(bottom: BorderSide(color: AppColors.divider, width: 0.5)),
+      ),
+      child: CheckboxListTile(
+        dense: true,
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        value: checked,
+        onChanged: onChanged,
+        title: Text(
+          '镜头 $no',
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.text1,
+          ),
+        ),
+        subtitle: Text(
+          text.replaceAll('\n', ' '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5, color: AppColors.text3),
+        ),
+      ),
+    );
   }
 }
 

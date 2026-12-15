@@ -46,7 +46,6 @@ import '../../features/feedback/pages/feedback_create_page.dart';
 import '../../features/feedback/pages/feedback_detail_page.dart';
 import '../../features/feedback/pages/feedback_list_page.dart';
 import '../../features/ai_creation/ai_creation_page.dart';
-import '../../features/ai/ai_outline_page.dart';
 import '../../features/ai/ai_polish_page.dart';
 import '../../features/ai/ai_storyboard_page.dart';
 import '../../features/ai/ai_record_page.dart';
@@ -603,12 +602,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) => const AiCreationPage(),
       ),
 
-      // ===== E 模块：AI 大纲 / 写作 / 润色（受登录守卫保护）=====
-      GoRoute(
-        path: RoutePath.aiOutline,
-        name: RouteName.aiOutline,
-        builder: (_, __) => const AiOutlinePage(),
-      ),
+      // ===== E 模块：AI 分镜 / 润色（受登录守卫保护）=====
       GoRoute(
         path: RoutePath.aiCreate,
         name: RouteName.aiCreate,
@@ -1009,6 +1003,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           workId: int.tryParse(state.uri.queryParameters['workId'] ?? ''),
           storyboardId:
               int.tryParse(state.uri.queryParameters['storyboardId'] ?? ''),
+          shotNo: int.tryParse(state.uri.queryParameters['shotNo'] ?? ''),
         ),
       ),
       GoRoute(

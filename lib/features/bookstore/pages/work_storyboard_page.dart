@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_toast.dart';
 import '../../../shared/widgets/common_views.dart';
+import '../../video/data/video_providers.dart';
 import '../data/content_providers.dart';
 
 const _lockedMessage = '该分镜暂未开放试读，请在取得授权后查看。';
@@ -155,10 +159,18 @@ class StoryboardShotList extends StatelessWidget {
     super.key,
     required this.content,
     this.textStyle = const TextStyle(fontSize: 17, height: 1.8),
+    this.onMakeVideo,
+    this.onMakeAllVideos,
   });
 
   final String content;
   final TextStyle textStyle;
+
+  /// 非空时每镜卡片右下角显示「视频制作」，回调传镜头号。
+  final ValueChanged<int>? onMakeVideo;
+
+  /// 非空时列表顶部显示「批量生成视频」。
+  final VoidCallback? onMakeAllVideos;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +184,17 @@ class StoryboardShotList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (onMakeAllVideos != null) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: onMakeAllVideos,
+              icon: const Icon(Icons.videocam_outlined, size: 18),
+              label: const Text('批量生成视频'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         for (final line in parsed.intro)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -181,7 +204,11 @@ class StoryboardShotList extends StatelessWidget {
           ),
         for (var i = 0; i < parsed.shots.length; i++) ...[
           if (i > 0) const SizedBox(height: 10),
-          _StoryboardShotCard(shot: parsed.shots[i]),
+          _StoryboardShotCard(
+            shot: parsed.shots[i],
+            onMakeVideo:
+                onMakeVideo == null ? null : () => onMakeVideo!(parsed.shots[i].no),
+          ),
         ],
       ],
     );
@@ -189,9 +216,10 @@ class StoryboardShotList extends StatelessWidget {
 }
 
 class _StoryboardShotCard extends StatelessWidget {
-  const _StoryboardShotCard({required this.shot});
+  const _StoryboardShotCard({required this.shot, this.onMakeVideo});
 
   final StoryboardShot shot;
+  final VoidCallback? onMakeVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -281,6 +309,17 @@ class _StoryboardShotCard extends StatelessWidget {
               SelectableText(shot.body,
                   style: const TextStyle(
                       fontSize: 14.5, height: 1.75, color: AppColors.text1)),
+          ],
+          if (onMakeVideo != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: onMakeVideo,
+                icon: const Icon(Icons.videocam_outlined, size: 18),
+                label: const Text('视频制作'),
+              ),
+            ),
           ],
         ],
       ),
@@ -405,6 +444,7 @@ class StoryboardReadPage extends ConsumerWidget {
               if (storyboard == null) {
                 return const EmptyView(message: '该分镜已不在目录中');
               }
+              final board = storyboard;
               if (storyboard['readable'] != true) {
                 return const EmptyView(
                     message: _lockedMessage, icon: Icons.lock_outline);
@@ -431,7 +471,26 @@ class StoryboardReadPage extends ConsumerWidget {
                           const SizedBox(height: 12),
                           const Divider(),
                           const SizedBox(height: 12),
-                          StoryboardShotList(content: content),
+                          StoryboardShotList(
+                            content: content,
+                            onMakeVideo: (shotNo) => context.push(
+                              RoutePath.videoGenerateUrl(
+                                workId: workId,
+                                storyboardId: storyboardId,
+                                shotNo: shotNo,
+                              ),
+                            ),
+                            onMakeAllVideos: () => _batchMakeVideos(
+                              context,
+                              ref,
+                              storyboardId: storyboardId,
+                              title: title.isEmpty
+                                  ? _title(board)
+                                  : title,
+                              shotCount:
+                                  parseStoryboardShots(content).shots.length,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -442,6 +501,71 @@ class StoryboardReadPage extends ConsumerWidget {
           ),
     );
   }
+}
+
+/// 按镜头逐条创建视频生成任务；每条独立提交，单条失败不阻断其余镜头。
+Future<void> _batchMakeVideos(
+  BuildContext context,
+  WidgetRef ref, {
+  required int storyboardId,
+  required String title,
+  required int shotCount,
+}) async {
+  if (shotCount <= 0) return;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('批量生成视频'),
+      content: Text('将按镜头逐条生成视频：共 $shotCount 个镜头，每个镜头一条。确认继续？'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消')),
+        FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('开始生成')),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final progress = ValueNotifier<int>(0);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      content: ValueListenableBuilder<int>(
+        valueListenable: progress,
+        builder: (_, value, __) => Text('批量生成中…（$value/$shotCount）'),
+      ),
+    ),
+  );
+  var ok = 0;
+  var failed = 0;
+  try {
+    for (var shotNo = 1; shotNo <= shotCount; shotNo++) {
+      try {
+        await ref.read(videoRepositoryProvider).createFromStoryboard(
+              storyboardId: storyboardId,
+              shotNo: shotNo,
+              title: '$title·镜头$shotNo',
+            );
+        ok++;
+      } on Object {
+        failed++;
+      }
+      progress.value = shotNo;
+    }
+  } finally {
+    if (context.mounted) Navigator.of(context).pop();
+    progress.dispose();
+  }
+  if (!context.mounted) return;
+  showAppToast(
+    context,
+    failed == 0
+        ? '批量生成完成：成功 $ok 条'
+        : '批量生成完成：成功 $ok 条，失败 $failed 条',
+  );
 }
 
 String _errorMessage(Object error, String fallback) {

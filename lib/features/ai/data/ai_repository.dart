@@ -189,17 +189,23 @@ class AiRepository {
   }
 
   /// AI 润色：{content, style} → {content, recordId}。
+  /// [stylePrompt] 非空时覆盖 [style] 作为风格提示词下发（用户在页内修改后的文本）。
   Future<AiWriteResult> polish({
     required String content,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
   }) async {
+    final effectiveStyle = (stylePrompt != null && stylePrompt.trim().isNotEmpty)
+        ? stylePrompt.trim()
+        : style;
     final data = await _api.post<Map<String, dynamic>>(
       '$_contentPrefix/polish',
       data: <String, dynamic>{
         'content': content,
-        if (style != null && style.isNotEmpty) 'style': style,
+        if (effectiveStyle != null && effectiveStyle.isNotEmpty)
+          'style': effectiveStyle,
         if (skillId != null) 'skillId': skillId,
         if (model != null && model.isNotEmpty) 'model': model,
       },
@@ -211,18 +217,24 @@ class AiRepository {
   }
 
   /// AI 润色（流式，SSE 打字机输出）。
+  /// [stylePrompt] 非空时覆盖 [style] 作为风格提示词下发（后端按自由文本注入润色提示词）。
   Future<AiWriteResult> polishStream({
     required String content,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     required void Function(String delta) onDelta,
   }) async {
+    final effectiveStyle = (stylePrompt != null && stylePrompt.trim().isNotEmpty)
+        ? stylePrompt.trim()
+        : style;
     final body = await _api.postStream(
       '$_contentPrefix/polish/stream',
       data: <String, dynamic>{
         'content': content,
-        if (style != null && style.isNotEmpty) 'style': style,
+        if (effectiveStyle != null && effectiveStyle.isNotEmpty)
+          'style': effectiveStyle,
         if (skillId != null) 'skillId': skillId,
         if (model != null && model.isNotEmpty) 'model': model,
       },
@@ -474,10 +486,34 @@ class AiRepository {
     );
   }
 
+  /// 分镜风格模板列表（管理端维护；content 为提示词原文，生成前会展示给用户修改）。
+  Future<List<StoryboardStyleTemplate>> listStoryboardStyles() async {
+    final data = await _api.get<List<dynamic>>(
+      '$_contentPrefix/storyboard-styles',
+      parser: (raw) {
+        if (raw is List) return raw;
+        if (raw is Map) {
+          final list = raw['list'] ?? raw['rows'];
+          if (list is List) return list;
+        }
+        return const <dynamic>[];
+      },
+    );
+    if (data == null) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => StoryboardStyleTemplate.fromJson(
+              e.map((key, value) => MapEntry('$key', value)),
+            ))
+        .where((item) => item.key.isNotEmpty || item.name.isNotEmpty)
+        .toList();
+  }
+
   /// AI 分镜：{script, style} → {content, recordId}（完成的分镜可直接出售）。
   Future<AiWriteResult> storyboard({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
   }) async {
@@ -486,6 +522,8 @@ class AiRepository {
       data: <String, dynamic>{
         'script': script,
         if (style != null && style.isNotEmpty) 'style': style,
+        if (stylePrompt != null && stylePrompt.trim().isNotEmpty)
+          'stylePrompt': stylePrompt.trim(),
         if (skillId != null) 'skillId': skillId,
         if (model != null && model.isNotEmpty) 'model': model,
       },
@@ -500,6 +538,7 @@ class AiRepository {
   Future<AiWriteResult> storyboardStream({
     required String script,
     String? style,
+    String? stylePrompt,
     int? skillId,
     String? model,
     int? workId,
@@ -511,6 +550,8 @@ class AiRepository {
       data: <String, dynamic>{
         'script': script,
         if (style != null && style.isNotEmpty) 'style': style,
+        if (stylePrompt != null && stylePrompt.trim().isNotEmpty)
+          'stylePrompt': stylePrompt.trim(),
         if (skillId != null) 'skillId': skillId,
         if (model != null && model.isNotEmpty) 'model': model,
         if (workId != null) 'workId': workId,

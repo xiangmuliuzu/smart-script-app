@@ -24,9 +24,23 @@ class AiPolishPage extends ConsumerStatefulWidget {
 
 class _AiPolishPageState extends ConsumerState<AiPolishPage> {
   final _content = TextEditingController();
+  final _stylePrompt = TextEditingController();
 
-  /// 预设风格选项。
-  static const _styles = ['简洁精炼', '专业正式', '文学优美', '轻松幽默', '情感细腻'];
+  /// 预设风格选项（名称 → 风格提示词原文；选中后展示在输入框内可修改，修改只影响本次润色）。
+  static const _stylePresets = <String, String>{
+    '简洁精炼': '简洁精炼：删繁就简，句子短而有力，删掉重复和拖沓的表达，只保留关键信息和画面。',
+    '专业正式': '专业正式：措辞严谨规范，符合正式文体语气，逻辑清晰，少用口语化表达。',
+    '文学优美': '文学优美：语言凝练而有画面感，多用具象描写与节奏变化，保持原意不改动情节。',
+    '轻松幽默': '轻松幽默：语气轻快自然，可加入适度的俏皮表达，但不改变原意，严肃情节不轻浮化。',
+    '情感细腻': '情感细腻：强化人物内心感受与情绪层次，描写细腻克制，避免直白喊话。',
+  };
+  static const _styles = [
+    '简洁精炼',
+    '专业正式',
+    '文学优美',
+    '轻松幽默',
+    '情感细腻',
+  ];
   String? _selectedStyle;
   int? _skillId;
   String? _model;
@@ -38,9 +52,32 @@ class _AiPolishPageState extends ConsumerState<AiPolishPage> {
   String _streaming = '';
 
   @override
+  void initState() {
+    super.initState();
+    _stylePrompt.addListener(_onStylePromptChanged);
+  }
+
+  void _onStylePromptChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
     _content.dispose();
+    _stylePrompt.dispose();
     super.dispose();
+  }
+
+  void _selectStyle(String style) {
+    setState(() {
+      if (_selectedStyle == style) {
+        _selectedStyle = null;
+        _stylePrompt.clear();
+      } else {
+        _selectedStyle = style;
+        _stylePrompt.text = _stylePresets[style] ?? style;
+      }
+    });
   }
 
   Future<void> _generate() async {
@@ -58,6 +95,7 @@ class _AiPolishPageState extends ConsumerState<AiPolishPage> {
       final result = await ref.read(aiRepositoryProvider).polishStream(
             content: _content.text.trim(),
             style: _selectedStyle,
+            stylePrompt: _selectedStyle == null ? null : _stylePrompt.text,
             skillId: _skillId,
             model: _model,
             onDelta: (delta) {
@@ -120,8 +158,14 @@ class _AiPolishPageState extends ConsumerState<AiPolishPage> {
             onSkillChanged: (value) => setState(() => _skillId = value),
             selectedModel: _model,
             onModelChanged: (value) => setState(() => _model = value),
-            onSelectStyle: (style) =>
-                setState(() => _selectedStyle = (_selectedStyle == style ? null : style)),
+            onSelectStyle: _selectStyle,
+            stylePrompt: _stylePrompt,
+            stylePromptEdited: _selectedStyle != null &&
+                _stylePrompt.text !=
+                    (_stylePresets[_selectedStyle] ?? _selectedStyle),
+            onRestoreStylePrompt: () => setState(
+                () => _stylePrompt.text =
+                    _stylePresets[_selectedStyle] ?? _selectedStyle ?? ''),
             onGenerate: _generate,
           ),
           const SizedBox(height: 12),
@@ -201,6 +245,9 @@ class _InputCard extends StatelessWidget {
     required this.selectedModel,
     required this.onModelChanged,
     required this.onSelectStyle,
+    this.stylePrompt,
+    this.stylePromptEdited = false,
+    this.onRestoreStylePrompt,
     required this.onGenerate,
   });
 
@@ -213,6 +260,11 @@ class _InputCard extends StatelessWidget {
   final String? selectedModel;
   final ValueChanged<String?> onModelChanged;
   final ValueChanged<String> onSelectStyle;
+
+  /// 选中风格的提示词（预设原文，可修改后生成，只影响本次润色）。
+  final TextEditingController? stylePrompt;
+  final bool stylePromptEdited;
+  final VoidCallback? onRestoreStylePrompt;
   final VoidCallback onGenerate;
 
   @override
@@ -262,6 +314,30 @@ class _InputCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (selectedStyle != null && stylePrompt != null) ...[
+            const SizedBox(height: 12),
+            const _Label(text: '风格提示词（可修改，只影响本次润色）'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: stylePrompt,
+              maxLines: 4,
+              readOnly: loading,
+              decoration: _inputDecoration('该风格的提示词原文，可直接修改'),
+            ),
+            if (stylePromptEdited)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: loading ? null : onRestoreStylePrompt,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 12),
+                  ),
+                  child: const Text('恢复预设原文'),
+                ),
+              ),
+          ],
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,

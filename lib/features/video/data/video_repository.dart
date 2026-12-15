@@ -117,6 +117,7 @@ class VideoRepository {
   /// 按分镜创建生成任务，返回新视频 ID。
   Future<int> createFromStoryboard({
     required int storyboardId,
+    int? shotNo,
     String? model,
     String? prompt,
     String? title,
@@ -126,6 +127,7 @@ class VideoRepository {
       ApiEndpoints.contentVideos,
       data: {
         'storyboardId': storyboardId,
+        if (shotNo != null && shotNo > 0) 'shotNo': shotNo,
         if (model != null && model.isNotEmpty) 'model': model,
         if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim(),
         if (title != null && title.trim().isNotEmpty) 'title': title.trim(),

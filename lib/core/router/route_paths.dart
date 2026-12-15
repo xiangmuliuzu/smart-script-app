@@ -315,12 +315,13 @@ class RoutePath {
       ).toString();
 
   /// AI 生成视频页；可带作品或分镜预选。
-  static String videoGenerateUrl({int? workId, int? storyboardId}) => Uri(
+  static String videoGenerateUrl({int? workId, int? storyboardId, int? shotNo}) => Uri(
         path: videoGenerate,
         queryParameters: <String, String>{
           if (workId != null && workId > 0) 'workId': '$workId',
           if (storyboardId != null && storyboardId > 0)
             'storyboardId': '$storyboardId',
+          if (shotNo != null && shotNo > 0) 'shotNo': '$shotNo',
         },
       ).toString();
 
@@ -387,7 +388,6 @@ class RoutePath {
   static const String welfarePointsDetail = '/welfare/points-detail';
   static const String welfareExchangeRecords = '/welfare/exchange-records';
   static const String aiCenter = '/ai';
-  static const String aiOutline = '/ai/outline';
 
   /// AI 创作页（设定 → 大纲 → 章节，创作链路专用）。
   static const String aiCreate = '/ai/create';
@@ -563,7 +563,6 @@ class RouteName {
   static const String welfarePointsDetail = 'welfarePointsDetail';
   static const String welfareExchangeRecords = 'welfareExchangeRecords';
   static const String aiCenter = 'aiCenter';
-  static const String aiOutline = 'aiOutline';
   static const String aiCreate = 'aiCreate';
   static const String aiBlueprint = 'aiBlueprint';
   static const String blueprintCharacter = 'blueprintCharacter';
