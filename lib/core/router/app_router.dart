@@ -1003,6 +1003,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           workId: int.tryParse(state.uri.queryParameters['workId'] ?? ''),
           storyboardId:
               int.tryParse(state.uri.queryParameters['storyboardId'] ?? ''),
+          shotNo: int.tryParse(state.uri.queryParameters['shotNo'] ?? ''),
         ),
       ),
       GoRoute(

@@ -730,6 +730,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
           required bool refsWork,
           required bool refsSummary,
           required bool refsPrev,
+          int? skillId,
+          String? style,
+          String? stylePrompt,
           required void Function(String delta) onDelta,
         }) async {
           if (mode == AiDraftMode.text) {
@@ -738,6 +741,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
               refsWork: refsWork,
               refsSummary: refsSummary,
               refsPrev: refsPrev,
+              skillId: skillId,
               onDelta: onDelta,
             );
           }
@@ -746,6 +750,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
             refsWork: refsWork,
             refsSummary: refsSummary,
             refsPrev: refsPrev,
+            skillId: skillId,
+            style: style,
+            stylePrompt: stylePrompt,
             onDelta: onDelta,
           );
         },
@@ -767,6 +774,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     required bool refsWork,
     required bool refsSummary,
     required bool refsPrev,
+    int? skillId,
     required void Function(String delta) onDelta,
   }) async {
     final castNames = _meta.cast.map((entry) => entry.name).toList();
@@ -788,6 +796,7 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
           prompt: prompt,
           type: 'script',
           workId: widget.workId,
+          skillId: skillId,
           onDelta: (delta) {
             buffer.write(delta);
             onDelta(delta);
@@ -801,6 +810,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     required bool refsWork,
     required bool refsSummary,
     required bool refsPrev,
+    int? skillId,
+    String? style,
+    String? stylePrompt,
     required void Function(String delta) onDelta,
   }) async {
     final castNames = _meta.cast.map((entry) => entry.name).toList();
@@ -821,6 +833,9 @@ class _ChapterWritePageState extends ConsumerState<ChapterWritePage> {
     final buffer = StringBuffer();
     await ref.read(aiRepositoryProvider).storyboardStream(
           script: script,
+          style: style,
+          stylePrompt: stylePrompt,
+          skillId: skillId,
           workId: widget.workId,
           chapterTitle: _titleCtrl.text.trim(),
           onDelta: (delta) {

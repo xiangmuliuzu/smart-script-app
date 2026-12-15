@@ -315,12 +315,13 @@ class RoutePath {
       ).toString();
 
   /// AI 生成视频页；可带作品或分镜预选。
-  static String videoGenerateUrl({int? workId, int? storyboardId}) => Uri(
+  static String videoGenerateUrl({int? workId, int? storyboardId, int? shotNo}) => Uri(
         path: videoGenerate,
         queryParameters: <String, String>{
           if (workId != null && workId > 0) 'workId': '$workId',
           if (storyboardId != null && storyboardId > 0)
             'storyboardId': '$storyboardId',
+          if (shotNo != null && shotNo > 0) 'shotNo': '$shotNo',
         },
       ).toString();
 

@@ -227,6 +227,26 @@ class AiSkill {
       );
 }
 
+/// 分镜风格模板（管理端维护；content 为提示词原文，用户可在生成前修改后随请求下发）。
+class StoryboardStyleTemplate {
+  const StoryboardStyleTemplate({
+    this.key = '',
+    this.name = '',
+    this.content = '',
+  });
+
+  final String key;
+  final String name;
+  final String content;
+
+  factory StoryboardStyleTemplate.fromJson(Map<String, dynamic> json) =>
+      StoryboardStyleTemplate(
+        key: _text(json['key']),
+        name: _text(json['name']),
+        content: _text(json['content']),
+      );
+}
+
 /// AI 大纲生成结果（data：{outline, requestNo, quotaUsed}）。
 ///
 /// outline 为 AI 返回的对象（结构因服务商而异），不做二次建模。

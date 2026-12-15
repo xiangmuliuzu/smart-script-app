@@ -306,10 +306,13 @@ class _CollectionVideoTile extends StatelessWidget {
                       color: AppColors.text1,
                     ),
                   ),
-                  if (video.chapterTitle.isNotEmpty) ...[
+                  if (video.chapterTitle.isNotEmpty || video.shotNo > 0) ...[
                     const SizedBox(height: 3),
                     Text(
-                      video.chapterTitle,
+                      [
+                        if (video.chapterTitle.isNotEmpty) video.chapterTitle,
+                        if (video.shotNo > 0) '镜头 ${video.shotNo}',
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

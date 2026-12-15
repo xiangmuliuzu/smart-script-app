@@ -641,6 +641,11 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
   bool _loading = true;
   String? _error;
   GalleryAsset? _picked;
+  int _page = 1;
+  int _total = 0;
+  static const int _pageSize = 12;
+
+  int get _totalPages => _total <= 0 ? 1 : ((_total + _pageSize - 1) ~/ _pageSize);
 
   @override
   void initState() {
@@ -654,18 +659,37 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool resetPage = false}) async {
+    if (resetPage) _page = 1;
     setState(() {
       _loading = true;
       _error = null;
+      _picked = null;
     });
     try {
-      final rows = await ref.read(blueprintImageServiceProvider).galleryAssets(
-            style: _style,
-            keyword: _keyword.text,
-            pageSize: 60,
-          );
-      if (mounted) setState(() => _rows = rows);
+      final service = ref.read(blueprintImageServiceProvider);
+      var result = await service.galleryAssetsPage(
+        style: _style,
+        keyword: _keyword.text,
+        page: _page,
+        pageSize: _pageSize,
+      );
+      // 当前页超出范围时回落最后一页重拉一次。
+      if (result.rows.isEmpty && result.total > 0 && _page > _totalPagesFor(result.total)) {
+        _page = _totalPagesFor(result.total);
+        result = await service.galleryAssetsPage(
+          style: _style,
+          keyword: _keyword.text,
+          page: _page,
+          pageSize: _pageSize,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _rows = result.rows;
+          _total = result.total;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -673,6 +697,16 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  int _totalPagesFor(int total) =>
+      total <= 0 ? 1 : ((total + _pageSize - 1) ~/ _pageSize);
+
+  void _gotoPage(int page) {
+    final target = page.clamp(1, _totalPages);
+    if (target == _page || _loading) return;
+    _page = target;
+    _load();
   }
 
   /// 侧/背小图：填满缩略位，加载失败显示占位图标。
@@ -738,7 +772,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                     child: TextField(
                       controller: _keyword,
                       textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _load(),
+                      onSubmitted: (_) => _load(resetPage: true),
                       style: const TextStyle(fontSize: 12.5),
                       decoration: InputDecoration(
                         hintText: '搜索素材名称',
@@ -784,7 +818,7 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                         side: const BorderSide(color: AppColors.divider),
                         onSelected: (_) {
                           setState(() => _style = option.value);
-                          _load();
+                          _load(resetPage: true);
                         },
                       ),
                     ),
@@ -903,6 +937,32 @@ class _GallerySheetState extends ConsumerState<_GallerySheet> {
                               },
                             ),
             ),
+            if (!_loading && _error == null && _total > _pageSize)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
+                child: Row(
+                  children: [
+                    Text('共 $_total 组 · 第 $_page/$_totalPages 页',
+                        style: const TextStyle(
+                            fontSize: 11.5, color: AppColors.text3)),
+                    const Spacer(),
+                    TextButton(
+                      onPressed:
+                          _page > 1 ? () => _gotoPage(_page - 1) : null,
+                      child: const Text('上一页'),
+                    ),
+                    Text('$_page / $_totalPages',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.text2)),
+                    TextButton(
+                      onPressed: _page < _totalPages
+                          ? () => _gotoPage(_page + 1)
+                          : null,
+                      child: const Text('下一页'),
+                    ),
+                  ],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
               child: Row(

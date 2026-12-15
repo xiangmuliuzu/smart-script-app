@@ -57,6 +57,14 @@ class GalleryAsset {
   }
 }
 
+/// 图库素材分页结果（总数供选择弹层做分页）。
+class GalleryAssetPage {
+  const GalleryAssetPage({required this.rows, required this.total});
+
+  final List<GalleryAsset> rows;
+  final int total;
+}
+
 class _GeneratedImage {
   const _GeneratedImage({required this.url, required this.arkUrl});
 
@@ -213,7 +221,24 @@ class BlueprintImageService {
     int page = 1,
     int pageSize = 20,
   }) async {
-    final rows = await _api.get<List<Map<String, dynamic>>>(
+    final result = await galleryAssetsPage(
+      style: style,
+      keyword: keyword,
+      page: page,
+      pageSize: pageSize,
+    );
+    return result.rows;
+  }
+
+  /// 图库素材分页查询（返回本页rows与总数total，供选择弹层做分页）。
+  /// 兼容旧后端直接返回数组的形态（整表即一页）。
+  Future<GalleryAssetPage> galleryAssetsPage({
+    String? style,
+    String? keyword,
+    int page = 1,
+    int pageSize = 12,
+  }) async {
+    final result = await _api.get<GalleryAssetPage>(
       ApiEndpoints.aiGalleryAssets,
       query: <String, dynamic>{
         if (style != null && style.isNotEmpty) 'style': style,
@@ -221,20 +246,37 @@ class BlueprintImageService {
         'page': page,
         'pageSize': pageSize,
       },
-      parser: _listParser,
+      parser: _parseGalleryPage,
     );
-    return [
-      for (final row in rows ?? const <Map<String, dynamic>>[])
-        GalleryAsset(
-          id: row['id'] is num ? (row['id'] as num).toInt() : int.tryParse('${row['id']}') ?? 0,
-          name: '${row['name'] ?? ''}',
-          style: '${row['style'] ?? ''}',
-          views: <String, String>{
-            for (final entry in (row['views'] as Map? ?? const {}).entries)
-              '${entry.key}': '${entry.value ?? ''}',
-          },
-        ),
+    return result ?? const GalleryAssetPage(rows: [], total: 0);
+  }
+
+  static GalleryAssetPage _parseGalleryPage(dynamic raw) {
+    if (raw is Map) {
+      final list = raw['list'];
+      final rows = list is List
+          ? [for (final row in list.whereType<Map>()) _galleryAssetFromRow(row)]
+          : const <GalleryAsset>[];
+      final totalRaw = raw['total'];
+      final total = totalRaw is num ? totalRaw.toInt() : int.tryParse('$totalRaw') ?? rows.length;
+      return GalleryAssetPage(rows: rows, total: total);
+    }
+    final rows = [
+      for (final row in _listParser(raw)) _galleryAssetFromRow(row),
     ];
+    return GalleryAssetPage(rows: rows, total: rows.length);
+  }
+
+  static GalleryAsset _galleryAssetFromRow(Map row) {
+    return GalleryAsset(
+      id: row['id'] is num ? (row['id'] as num).toInt() : int.tryParse('${row['id']}') ?? 0,
+      name: '${row['name'] ?? ''}',
+      style: '${row['style'] ?? ''}',
+      views: <String, String>{
+        for (final entry in (row['views'] as Map? ?? const {}).entries)
+          '${entry.key}': '${entry.value ?? ''}',
+      },
+    );
   }
 
   // ================================================================
